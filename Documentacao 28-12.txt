@@ -1,0 +1,552 @@
+# CF APP 2.0 — Documento Geral do Projeto
+
+**Versão do documento:** 1.0  
+**Data de atualização:** 28/12/2026  
+**Status:** Desenvolvimento inicial — fundação e primeira interface criadas.
+
+---
+
+# 1. Visão geral do projeto
+
+O CF App 2.0 é um aplicativo de controle e planejamento financeiro pessoal, desenvolvido para substituir e aprimorar o antigo CF App, que havia sido criado utilizando Mendix.
+
+O objetivo é ter um aplicativo que permita controlar toda a vida financeira em um único lugar: receitas, despesas, cartões de crédito, contas bancárias, investimentos, dívidas, objetivos financeiros e compromissos futuros.
+
+A proposta é oferecer uma experiência simples para registrar movimentações diariamente, acompanhar os gastos e visualizar a evolução financeira ao longo dos meses.
+
+### Objetivos principais
+
+- Centralizar o controle financeiro pessoal.
+- Facilitar o registro de receitas e despesas.
+- Acompanhar gastos por categoria.
+- Controlar cartões de crédito e suas respectivas faturas.
+- Diferenciar gastos próprios de compras realizadas para terceiros.
+- Acompanhar contas bancárias diferentes.
+- Planejar objetivos financeiros e acompanhar dívidas.
+- Visualizar relatórios e comparar períodos.
+- Ter uma arquitetura preparada para futuramente receber outros usuários.
+
+# 2. Funcionalidades planejadas
+
+## 2.1. Dashboard — Tela inicial
+
+Será a tela principal do aplicativo.
+
+Deverá apresentar automaticamente informações financeiras atualizadas conforme as movimentações cadastradas.
+
+Informações previstas:
+
+- Saldo financeiro disponível.
+- Total de receitas do mês.
+- Total de despesas do mês.
+- Gráfico de despesas por categoria.
+- Resumo dos gastos.
+- Últimas movimentações.
+- Atalhos para cadastrar receitas e despesas.
+- Resumo das faturas e compromissos financeiros.
+
+O gráfico deverá considerar todas as saídas de dinheiro, inclusive investimentos, conforme a regra de controle financeiro definida para o aplicativo.
+
+## 2.2. Receitas e despesas
+
+Será o módulo responsável pelo registro das movimentações financeiras.
+
+Cada movimentação deverá permitir:
+
+- Descrição.
+- Valor.
+- Data.
+- Tipo: receita ou despesa.
+- Categoria.
+- Conta bancária.
+- Forma de pagamento.
+- Observações.
+- Identificação de responsável, quando aplicável.
+
+Também será possível:
+
+- Cadastrar movimentações.
+- Editar movimentações.
+- Excluir movimentações.
+- Consultar o histórico.
+- Filtrar movimentações.
+
+### Categorias iniciais
+
+O usuário poderá administrar suas próprias categorias.
+
+As categorias iniciais serão:
+
+- Lazer.
+- Investimento.
+- Conta fixa.
+- Conta variável.
+- Empréstimo.
+
+## 2.3. Formas de pagamento
+
+O aplicativo deverá oferecer formas de pagamento mais completas que o modelo utilizado no sistema antigo.
+
+Opções previstas:
+
+- Dinheiro.
+- Pix.
+- Débito.
+- Crédito.
+- Transferência.
+
+Também deverá existir compatibilidade com os registros antigos, nos quais a opção "dinheiro" representava tanto Pix quanto débito.
+
+## 2.4. Cartões de crédito
+
+Este será um dos módulos mais importantes do CF App 2.0.
+
+O sistema antigo apresentava um problema: uma compra realizada no cartão era registrada como despesa e, posteriormente, o pagamento da fatura também era registrado como despesa, causando duplicidade nos gastos.
+
+O novo sistema deverá tratar corretamente essa situação.
+
+Funcionalidades previstas:
+
+- Cadastro de cartões.
+- Identificação do banco emissor.
+- Limite do cartão.
+- Dia de fechamento da fatura.
+- Dia de vencimento.
+- Registro de compras.
+- Compras à vista.
+- Compras parceladas.
+- Distribuição automática das parcelas nas faturas corretas.
+- Acompanhamento das faturas.
+- Registro do pagamento da fatura.
+- Consulta do histórico de compras.
+
+### Compras realizadas para terceiros
+
+O cartão também poderá ser utilizado por outras pessoas.
+
+Por isso, cada compra deverá permitir identificar quem é o responsável pelo gasto.
+
+Exemplos:
+
+- Compra própria.
+- Compra realizada para outra pessoa.
+- Valor que será reembolsado.
+- Valor já recebido.
+- Valor ainda pendente de recebimento.
+
+O sistema deverá diferenciar os gastos próprios dos valores que outras pessoas precisam reembolsar.
+
+Isso permitirá acompanhar corretamente o gasto pessoal sem perder o controle financeiro dos valores emprestados ou pagos para terceiros.
+
+## 2.5. Contas bancárias
+
+O usuário utiliza mais de uma instituição financeira.
+
+Por isso, o sistema deverá permitir cadastrar várias contas bancárias.
+
+Cada conta poderá possuir:
+
+- Nome do banco.
+- Identificação da conta.
+- Saldo.
+- Tipo de conta.
+- Histórico de movimentações.
+
+As movimentações deverão estar vinculadas à conta correspondente.
+
+Também será possível visualizar os saldos individualmente e o consolidado.
+
+## 2.6. Histórico e relatórios
+
+Será criada uma área para consultar movimentações anteriores.
+
+Filtros previstos:
+
+- Data.
+- Período.
+- Valor.
+- Tipo de movimentação.
+- Categoria.
+- Descrição.
+- Conta bancária.
+- Forma de pagamento.
+
+Também será possível exportar os resultados filtrados mantendo o formato de relatório utilizado no sistema antigo.
+
+A intenção é facilitar a comparação manual dos gastos entre diferentes meses.
+
+## 2.7. Planejamento financeiro
+
+Será uma área dedicada ao planejamento de objetivos e compromissos financeiros.
+
+Ela deverá reunir três grandes funcionalidades.
+
+### Objetivos financeiros
+
+Permitir cadastrar metas de economia.
+
+Informações:
+
+- Nome do objetivo.
+- Valor desejado.
+- Valor já acumulado.
+- Prazo.
+- Progresso.
+- Histórico de aportes.
+
+Exemplo:
+
+Objetivo: Viagem.
+
+Valor necessário: R$ 1.850,00.
+
+O aplicativo deverá acompanhar quanto já foi guardado e quanto ainda falta para atingir a meta.
+
+### Dívidas e valores a receber
+
+Permitir acompanhar:
+
+- Dívidas pessoais.
+- Valores emprestados.
+- Valores a receber de terceiros.
+- Valores já pagos.
+- Valores pendentes.
+- Datas de vencimento.
+
+### Contas a pagar
+
+Permitir cadastrar compromissos financeiros recorrentes ou pontuais.
+
+Exemplos:
+
+- Aluguel.
+- Internet.
+- Energia.
+- Assinaturas.
+- Mensalidades.
+- Outros compromissos.
+
+O sistema deverá apresentar vencimentos, pagamentos e pendências.
+
+Também deverá permitir acompanhar contas fixas pagas pelo cartão de crédito, evitando que esses compromissos fiquem perdidos no meio das faturas.
+
+# 3. Arquitetura e tecnologias
+
+A proposta é desenvolver o aplicativo utilizando tecnologias modernas, com uma arquitetura organizada e preparada para crescer.
+
+### Tecnologias escolhidas ou planejadas
+
+| Tecnologia | Finalidade | Situação |
+|---|---|---|
+| React Native | Aplicativo mobile | Instalado |
+| Expo | Ambiente de desenvolvimento | Instalado |
+| TypeScript | Linguagem principal | Configurado |
+| Expo Router | Navegação | Planejado |
+| NativeWind | Estilização | Planejado |
+| Supabase | Backend e autenticação | Conta criada |
+| PostgreSQL | Banco de dados | Via Supabase |
+| TanStack Query | Gerenciamento de dados remotos | Planejado |
+| Zustand | Estado global | Planejado |
+| React Hook Form | Formulários | Planejado |
+| Zod | Validação de dados | Planejado |
+| Git | Versionamento | Configurado |
+| GitHub | Repositório remoto | Configurado |
+
+### Backend
+
+A proposta é utilizar o Supabase como infraestrutura principal de backend.
+
+Ele será responsável por:
+
+- Banco de dados PostgreSQL.
+- Autenticação.
+- APIs de acesso aos dados.
+- Controle de permissões.
+- Funções de backend quando necessário.
+
+Inicialmente, não está prevista a criação de um servidor Node.js separado.
+
+### Organização do código
+
+O projeto deverá ser organizado por funcionalidades, evitando concentrar tudo em poucos arquivos.
+
+Estrutura planejada:
+
+- `app/` — rotas e telas.
+- `components/` — componentes reutilizáveis.
+- `features/transactions/` — receitas e despesas.
+- `features/cards/` — cartões.
+- `features/invoices/` — faturas.
+- `features/goals/` — objetivos financeiros.
+- `features/bills/` — contas a pagar.
+- `features/debts/` — dívidas e valores a receber.
+- `features/accounts/` — contas bancárias.
+- `services/` — comunicação com backend.
+- `hooks/` — hooks reutilizáveis.
+- `store/` — estado global.
+- `utils/` — funções auxiliares.
+- `types/` — tipagens.
+
+A estrutura definitiva será ajustada durante a implementação.
+
+# 4. Regras técnicas e de segurança
+
+Algumas decisões importantes deverão ser respeitadas desde o início.
+
+### Valores financeiros
+
+Os valores monetários deverão ser armazenados em centavos, utilizando números inteiros.
+
+Exemplo:
+
+R$ 25,90 será armazenado como 2590.
+
+Isso evita problemas de precisão com números decimais.
+
+### Segurança
+
+- Cada usuário deverá acessar somente seus próprios dados.
+- Utilizar autenticação.
+- Implementar políticas RLS no Supabase.
+- Não armazenar chaves administrativas no aplicativo.
+- Manter regras financeiras importantes protegidas no backend.
+- Registrar alterações importantes quando necessário.
+
+### Multiusuário
+
+Embora o aplicativo comece com utilização pessoal, sua arquitetura deverá estar preparada para vários usuários.
+
+Cada usuário terá seus próprios dados financeiros, sem acesso aos dados de outras pessoas.
+
+# 5. Ambiente de desenvolvimento
+
+O desenvolvimento está sendo realizado em um computador com Windows 11.
+
+### Configuração do computador
+
+- Sistema: Windows 11.
+- Processador: Intel Core i3-1115G4, 11ª geração.
+- Memória RAM: 4 GB.
+- Armazenamento: HD.
+
+Como o computador possui memória limitada, o desenvolvimento será feito preferencialmente testando diretamente no celular Android com Expo Go, evitando depender do emulador Android Studio.
+
+### Ferramentas instaladas
+
+- Visual Studio Code.
+- Node.js.
+- Git.
+- Android Studio.
+- Expo Go no celular.
+
+Extensões instaladas no VS Code:
+
+- ESLint.
+- Prettier.
+- Tailwind CSS IntelliSense.
+- Error Lens.
+- GitLens.
+
+### Versões identificadas
+
+- Node.js: v26.15.0.
+- npm: 11.21.3.
+- Git: 2.56.1.windows.2.
+
+No PowerShell, os comandos npm e npx são executados utilizando `npm.cmd` e `npx.cmd`, devido à política de execução de scripts do ambiente.
+
+# 6. Repositório e arquivos
+
+### GitHub
+
+Repositório:
+
+https://github.com/iTicoXL/cf-app-2.0
+
+Endereço Git:
+
+https://github.com/iTicoXL/cf-app-2.0.git
+
+### Pasta local
+
+`C:\Projetos Programação\cf-app-2.0`
+
+O Git já foi inicializado na pasta e o endereço remoto `origin` foi configurado.
+
+O projeto Expo foi criado dentro desse repositório.
+
+Ainda não foi realizado o primeiro commit.
+
+# 7. Estado atual do desenvolvimento
+
+### O que já foi concluído
+
+- [x] Definição do objetivo geral do aplicativo.
+- [x] Levantamento das principais funcionalidades.
+- [x] Escolha da abordagem de desenvolvimento incremental.
+- [x] Preparação do ambiente Windows.
+- [x] Instalação das ferramentas necessárias.
+- [x] Criação do repositório GitHub.
+- [x] Inicialização do Git local.
+- [x] Configuração do repositório remoto.
+- [x] Criação do projeto Expo com TypeScript.
+- [x] Instalação das dependências.
+- [x] Inicialização do Metro.
+- [x] Instalação e utilização do Expo Go.
+- [x] Primeiro teste do aplicativo em um celular Android.
+- [x] Criação da primeira versão visual do Dashboard.
+
+### Estado atual da primeira tela
+
+O arquivo `App.tsx` já contém uma interface demonstrativa com:
+
+- Cabeçalho.
+- Saldo total.
+- Receitas e despesas.
+- Resumo financeiro.
+- Atalhos.
+- Últimas movimentações.
+- Navegação inferior.
+
+Os dados apresentados são fictícios e estão escritos diretamente no código.
+
+Os botões de navegação inferior já permitem alterar a seleção visual, mas ainda não navegam para outras telas.
+
+Ainda não existe integração com banco de dados, autenticação ou persistência de movimentações.
+
+# 8. Plano de desenvolvimento
+
+O desenvolvimento será dividido em fases.
+
+## Fase 1 — Fundação e identidade visual
+
+- Organizar a estrutura de pastas.
+- Definir identidade visual.
+- Criar componentes reutilizáveis.
+- Implementar navegação.
+- Finalizar o Dashboard inicial.
+
+## Fase 2 — Backend e autenticação
+
+- Configurar o Supabase.
+- Criar estrutura do banco de dados.
+- Configurar autenticação.
+- Implementar políticas RLS.
+- Integrar o aplicativo ao backend.
+
+## Fase 3 — Gestão financeira
+
+- Cadastro de contas bancárias.
+- Cadastro de categorias.
+- Cadastro de receitas.
+- Cadastro de despesas.
+- Edição e exclusão de movimentações.
+- Histórico financeiro.
+- Filtros e consultas.
+
+## Fase 4 — Cartões de crédito
+
+- Cadastro de cartões.
+- Registro de compras.
+- Parcelamento.
+- Distribuição nas faturas.
+- Pagamento de faturas.
+- Controle de compras de terceiros.
+- Controle de reembolsos.
+
+## Fase 5 — Planejamento financeiro
+
+- Cadastro de objetivos.
+- Acompanhamento de metas.
+- Cadastro de dívidas.
+- Controle de valores a receber.
+- Cadastro de contas fixas.
+- Acompanhamento de vencimentos.
+
+## Fase 6 — Dashboard e relatórios
+
+- Integrar dados reais ao Dashboard.
+- Criar gráficos.
+- Indicadores financeiros.
+- Resumo mensal.
+- Comparação entre períodos.
+- Exportação de relatórios.
+
+## Fase 7 — Testes e publicação
+
+- Testes das funcionalidades.
+- Testes de segurança.
+- Correção de erros.
+- Melhorias de desempenho.
+- Preparação para publicação Android.
+
+# 9. Metodologia de trabalho
+
+O projeto será desenvolvido de maneira incremental.
+
+Isso significa que não vamos tentar construir o aplicativo inteiro de uma vez.
+
+Cada funcionalidade será desenvolvida, testada e validada antes de avançarmos.
+
+### Divisão de responsabilidades
+
+**Assistente:**
+
+- Definir arquitetura.
+- Desenvolver os códigos.
+- Criar e organizar arquivos.
+- Implementar funcionalidades.
+- Corrigir erros.
+- Explicar comandos.
+- Orientar a integração com Git e Supabase.
+- Documentar decisões técnicas.
+
+**Usuário:**
+
+- Definir requisitos e prioridades.
+- Avaliar as telas.
+- Testar funcionalidades.
+- Aprovar entregas.
+- Informar erros encontrados.
+- Executar comandos locais quando necessário.
+- Acompanhar o desenvolvimento e aprender explorando o código.
+
+### Versionamento
+
+Sempre que uma etapa estiver concluída e validada, o usuário será avisado para realizar um commit.
+
+O assistente deverá informar:
+
+- Quando fazer o commit.
+- Quais alterações serão salvas.
+- Qual mensagem utilizar.
+
+Não avançaremos para grandes mudanças sem preservar as etapas concluídas.
+
+# 10. Decisões e pendências futuras
+
+Alguns pontos ainda precisarão ser definidos durante o desenvolvimento:
+
+- Nome e identidade visual definitivos.
+- Estrutura definitiva das telas.
+- Modelo detalhado do banco de dados.
+- Fluxo de autenticação.
+- Regras completas de cálculo de saldo e faturas.
+- Regras de estorno e cancelamento de compras.
+- Formato definitivo de importação e exportação dos relatórios.
+- Estratégia de backup.
+- Processo de publicação na Play Store.
+
+Essas decisões serão tomadas conforme as funcionalidades forem sendo implementadas, sem antecipar complexidade desnecessária.
+
+---
+
+# 11. Objetivo final
+
+Entregar um aplicativo financeiro pessoal completo, moderno, seguro e fácil de utilizar.
+
+O CF App 2.0 deverá permitir que o usuário tenha controle sobre seu dinheiro, saiba para onde está indo cada valor, acompanhe seus compromissos e consiga planejar seus objetivos financeiros.
+
+**Princípio do projeto: construir uma base sólida, desenvolver por etapas e validar cada entrega antes de avançar.**
+
+**Status atual: primeira versão do Dashboard executando com sucesso em um celular Android.**
