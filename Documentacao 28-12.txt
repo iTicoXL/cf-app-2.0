@@ -1,8 +1,8 @@
 # CF APP 2.0 — Documento Geral do Projeto
 
-**Versão do documento:** 1.0  
-**Data de atualização:** 28/12/2026  
-**Status:** Desenvolvimento inicial — fundação e primeira interface criadas.
+**Versão do documento:** 1.1
+**Data de atualização:** 29/12/2026
+**Status:** Fase 1 — navegação e Dashboard em validação visual.
 
 ---
 
@@ -369,13 +369,13 @@ https://github.com/iTicoXL/cf-app-2.0.git
 
 ### Pasta local
 
-`C:\Projetos Programação\cf-app-2.0`
+`C:\Projetos\cf-app-2.0`
 
 O Git já foi inicializado na pasta e o endereço remoto `origin` foi configurado.
 
 O projeto Expo foi criado dentro desse repositório.
 
-Ainda não foi realizado o primeiro commit.
+A primeira interface e o gráfico já foram versionados (8fda612 e cef960e).
 
 # 7. Estado atual do desenvolvimento
 
@@ -398,7 +398,7 @@ Ainda não foi realizado o primeiro commit.
 
 ### Estado atual da primeira tela
 
-O arquivo `App.tsx` já contém uma interface demonstrativa com:
+A rota `src/app/(tabs)/index.tsx` apresenta uma interface demonstrativa com:
 
 - Cabeçalho.
 - Saldo total.
@@ -408,9 +408,11 @@ O arquivo `App.tsx` já contém uma interface demonstrativa com:
 - Últimas movimentações.
 - Navegação inferior.
 
-Os dados apresentados são fictícios e estão escritos diretamente no código.
+O Expo Router gerencia as quatro abas em src/app/(tabs). A pasta src/components reúne a estrutura de tela e o tema. O gráfico fica em src/features/dashboard e a lista compartilhada em src/features/transactions.
 
-Os botões de navegação inferior já permitem alterar a seleção visual, mas ainda não navegam para outras telas.
+O arquivo demo.ts de movimentações fornece oito exemplos em centavos. O saldo considera saldo inicial zero, R$ 5.800,00 em receitas e R$ 2.200,00 em saídas, incluindo investimentos. O Dashboard mostra os três registros recentes e “Ver todas” abre o histórico completo.
+
+Cartões, Planejamento e os atalhos de cadastro são prévias. Para testar no navegador, execute npm.cmd run web. Em 29/12, as quatro abas e o caminho Nova receita → Ver movimentos foram verificados na web. Falta validar a nova navegação em aparelho físico e aprovar a identidade visual antes da Fase 2.
 
 Ainda não existe integração com banco de dados, autenticação ou persistência de movimentações.
 
@@ -549,4 +551,4 @@ O CF App 2.0 deverá permitir que o usuário tenha controle sobre seu dinheiro, 
 
 **Princípio do projeto: construir uma base sólida, desenvolver por etapas e validar cada entrega antes de avançar.**
 
-**Status atual: primeira versão do Dashboard executando com sucesso em um celular Android.**
+**Status atual: Dashboard e navegação testados na web com dados de demonstração.**
