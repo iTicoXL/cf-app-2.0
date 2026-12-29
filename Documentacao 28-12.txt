@@ -1,8 +1,8 @@
 # CF APP 2.0 — Documento Geral do Projeto
 
-**Versão do documento:** 1.1
+**Versão do documento:** 1.2
 **Data de atualização:** 29/12/2026
-**Status:** Fase 1 — navegação e Dashboard em validação visual.
+**Status:** Fase 2 preparada localmente. Projeto remoto e validação no Supabase pendentes.
 
 ---
 
@@ -414,7 +414,7 @@ O arquivo demo.ts de movimentações fornece oito exemplos em centavos. O saldo 
 
 Cartões, Planejamento e os atalhos de cadastro são prévias. Para testar no navegador, execute npm.cmd run web. Em 29/12, as quatro abas e o caminho Nova receita → Ver movimentos foram verificados na web. Falta validar a nova navegação em aparelho físico e aprovar a identidade visual antes da Fase 2.
 
-Ainda não existe integração com banco de dados, autenticação ou persistência de movimentações.
+A autenticação por e-mail e senha e a primeira migração estão implementadas localmente. O Dashboard e o histórico continuam fictícios. A gravação de movimentações pertence à Fase 3.
 
 # 8. Plano de desenvolvimento
 
@@ -429,6 +429,23 @@ O desenvolvimento será dividido em fases.
 - Finalizar o Dashboard inicial.
 
 ## Fase 2 — Backend e autenticação
+
+O cliente fica em src/services/supabase.ts. Sem as duas variáveis públicas, a demonstração fica disponível somente em desenvolvimento. Configuração parcial ou inválida bloqueia o acesso. Com uma sessão, Nova despesa consulta as categorias do usuário. A sessão usa SecureStore no Android e iOS e o armazenamento padrão do cliente Supabase na web.
+
+### Ativação futura em um projeto novo
+
+1. Criar um projeto Supabase e executar uma vez no SQL Editor o arquivo supabase/migrations/20261229000100_finance.sql antes do primeiro cadastro. Ele cria accounts, categories e transactions com RLS. O gatilho cria cinco categorias para cada novo usuário.
+2. Habilitar o provedor de e-mail, manter a confirmação por e-mail e configurar a URL do site para uma página acessível pelo dispositivo que abrirá o link. Para o teste web na mesma máquina, usar a URL local exibida pelo Expo. Após confirmar, voltar ao app para entrar.
+3. Copiar .env.example para .env.local e preencher EXPO_PUBLIC_SUPABASE_URL e EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY com a URL do projeto e a chave sb_publishable_. Nunca incluir senha do banco, service_role ou chave secreta no aplicativo.
+4. Reiniciar o Expo com npm.cmd run web. Testar cadastro, confirmação, entrada, Nova despesa, recarga e saída com dois usuários. Confirmar o isolamento e repetir no Android.
+
+### Testes locais
+
+O teste usa PostgreSQL descartável com papéis e identidade simulados. Para repetir no PowerShell, execute primeiro npm.cmd install --prefix .expo/db-test --no-audit --no-fund @electric-sql/pglite@0.6.4 e depois node supabase/tests/isolation.mjs. O teste não acessa o Supabase remoto.
+
+Na web, o fluxo de autenticação e a consulta de categorias foram testados com respostas simuladas. O envio de e-mails, o serviço real e o armazenamento seguro em aparelho físico ainda precisam de validação.
+
+### Escopo da fase
 
 - Configurar o Supabase.
 - Criar estrutura do banco de dados.
@@ -551,4 +568,4 @@ O CF App 2.0 deverá permitir que o usuário tenha controle sobre seu dinheiro, 
 
 **Princípio do projeto: construir uma base sólida, desenvolver por etapas e validar cada entrega antes de avançar.**
 
-**Status atual: Dashboard e navegação testados na web com dados de demonstração.**
+**Status atual: Fase 2 preparada localmente. Ativação remota pendente.**

@@ -1,4 +1,6 @@
 import { Link, router } from 'expo-router';
+import { useState } from 'react';
+import { useAuth } from '../../features/auth/Auth';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Screen, theme } from '../../components/Screen';
 import { ExpenseChart } from '../../features/dashboard/ExpenseChart';
@@ -10,6 +12,8 @@ import {
 } from '../../features/transactions/demo';
 
 export default function Dashboard() {
+  const { signOut, preview } = useAuth();
+  const [failed, setFailed] = useState(false);
   return (
     <Screen>
       <View style={styles.header}>
@@ -18,10 +22,24 @@ export default function Dashboard() {
           <Text style={styles.headerTitle}>Meu financeiro</Text>
         </View>
 
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>CF</Text>
-        </View>
+        <Pressable
+          accessibilityRole="button"
+          style={styles.avatar}
+          onPress={() => signOut().catch(() => setFailed(true))}
+        >
+          <Text style={styles.avatarText}>Sair</Text>
+        </Pressable>
       </View>
+      {failed && (
+        <Text accessibilityRole="alert" style={styles.greeting}>
+          Não foi possível sair. Tente novamente.
+        </Text>
+      )}
+      {!preview && (
+        <Text style={styles.greeting}>
+          Sessão iniciada. Os valores abaixo são fictícios.
+        </Text>
+      )}
 
       <View style={styles.balanceCard}>
         <Text style={styles.balanceLabel}>Saldo total disponível</Text>

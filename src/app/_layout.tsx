@@ -1,8 +1,26 @@
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { theme } from '../components/Screen';
+import { ActivityIndicator } from 'react-native';
+import { AuthProvider, useAuth } from '../features/auth/Auth';
 
 export default function Layout() {
+  return (
+    <AuthProvider>
+      <Routes />
+    </AuthProvider>
+  );
+}
+
+function Routes() {
+  const { ready, signedIn } = useAuth();
+  if (!ready)
+    return (
+      <ActivityIndicator
+        style={{ flex: 1, backgroundColor: theme.background }}
+        color={theme.accent}
+      />
+    );
   return (
     <>
       <StatusBar style="light" />
@@ -12,8 +30,13 @@ export default function Layout() {
           headerTintColor: 'white',
         }}
       >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="atalhos" options={{ title: 'Acesso rápido' }} />
+        <Stack.Protected guard={!signedIn}>
+          <Stack.Screen name="login" options={{ headerShown: false }} />
+        </Stack.Protected>
+        <Stack.Protected guard={signedIn}>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="atalhos" options={{ title: 'Acesso rápido' }} />
+        </Stack.Protected>
       </Stack>
     </>
   );

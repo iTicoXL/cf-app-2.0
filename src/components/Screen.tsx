@@ -22,6 +22,8 @@ export function Screen({
       style={{ flex: 1, backgroundColor: theme.background }}
     >
       <ScrollView
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
         contentContainerStyle={{
           padding: 20,
           paddingBottom: 36,
