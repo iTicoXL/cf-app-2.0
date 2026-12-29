@@ -1,4 +1,4 @@
-import { Link, useLocalSearchParams } from 'expo-router';
+import { Link, Redirect, useLocalSearchParams } from 'expo-router';
 import { Text } from 'react-native';
 import { Screen, theme } from '../components/Screen';
 import { useEffect, useState } from 'react';
@@ -27,19 +27,16 @@ function UserCategories() {
 
   return (
     <Text style={{ color: theme.muted, lineHeight: 24, marginTop: 16 }}>
-      Suas categorias{ '\n' }{summary}
+      Suas categorias{'\n'}
+      {summary}
     </Text>
   );
 }
 
 export default function Atalhos() {
   const { tipo } = useLocalSearchParams<{ tipo?: string }>();
-  const title =
-    tipo === 'receita'
-      ? 'Nova receita'
-      : tipo === 'despesa'
-        ? 'Nova despesa'
-        : 'Minhas contas';
+  if (tipo === 'contas') return <Redirect href="/contas" />;
+  const title = tipo === 'receita' ? 'Nova receita' : 'Nova despesa';
   return (
     <Screen title={title}>
       <Text style={{ color: theme.muted, lineHeight: 24 }}>

@@ -36,6 +36,14 @@ function Routes() {
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="atalhos" options={{ title: 'Acesso rápido' }} />
+          <Stack.Screen
+            name="contas"
+            options={{ title: 'Minhas contas a pagar' }}
+          />
+          <Stack.Screen
+            name="contas-bancarias"
+            options={{ title: 'Contas bancárias' }}
+          />
         </Stack.Protected>
       </Stack>
     </>

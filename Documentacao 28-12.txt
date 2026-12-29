@@ -1,8 +1,8 @@
 # CF APP 2.0 — Documento Geral do Projeto
 
-**Versão do documento:** 1.2
+**Versão do documento:** 1.3
 **Data de atualização:** 29/12/2026
-**Status:** Fase 2 validada na web com o Supabase.
+**Status:** Fase 3 em andamento. Contas a pagar e contas bancárias disponíveis separadamente.
 
 ---
 
@@ -412,7 +412,7 @@ O Expo Router gerencia as quatro abas em src/app/(tabs). A pasta src/components 
 
 O arquivo demo.ts de movimentações fornece oito exemplos em centavos. O saldo considera saldo inicial zero, R$ 5.800,00 em receitas e R$ 2.200,00 em saídas, incluindo investimentos. O Dashboard mostra os três registros recentes e “Ver todas” abre o histórico completo.
 
-Cartões, Planejamento e os atalhos de cadastro são prévias. Para testar no navegador, execute npm.cmd run web. Em 29/12, as quatro abas e o caminho Nova receita → Ver movimentos foram verificados na web. Falta validar a nova navegação em aparelho físico e aprovar a identidade visual.
+Cartões, Planejamento e os atalhos de receita e despesa são prévias. Para testar no navegador, execute npm.cmd run web. Em 29/12, as quatro abas e o caminho Nova receita → Ver movimentos foram verificados na web. Falta validar a nova navegação em aparelho físico e aprovar a identidade visual.
 
 A autenticação por e-mail e senha e a primeira migração estão ativas no projeto cf-app-2-0. O Dashboard e o histórico continuam fictícios. A gravação de movimentações pertence à Fase 3.
 
@@ -434,7 +434,7 @@ O cliente fica em src/services/supabase.ts. Sem as duas variáveis públicas, a 
 
 ### Configuração de referência para um projeto novo
 
-1. Criar um projeto Supabase e executar uma vez no SQL Editor o arquivo supabase/migrations/20261229000100_finance.sql antes do primeiro cadastro. Ele cria accounts, categories e transactions com RLS. O gatilho cria cinco categorias para cada novo usuário.
+1. Criar um projeto Supabase e executar uma vez no SQL Editor os arquivos de supabase/migrations em ordem numérica antes do primeiro cadastro. A primeira migração cria accounts, categories e transactions com RLS. O gatilho cria cinco categorias para cada novo usuário.
 2. Habilitar o provedor de e-mail, manter a confirmação por e-mail e configurar a URL do site para uma página acessível pelo dispositivo que abrirá o link. Para o teste web na mesma máquina, usar a URL local exibida pelo Expo. Após confirmar, voltar ao app para entrar.
 3. Copiar .env.example para .env.local e preencher EXPO_PUBLIC_SUPABASE_URL e EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY com a URL do projeto e a chave sb_publishable_. Nunca incluir senha do banco, service_role ou chave secreta no aplicativo.
 4. Reiniciar o Expo com npm.cmd run web. Testar cadastro, confirmação, entrada, Nova despesa, recarga e saída com dois usuários. Confirmar o isolamento e repetir no Android.
@@ -455,7 +455,16 @@ Cadastro, confirmação de e-mail, login e leitura das cinco categorias iniciais
 
 ## Fase 3 — Gestão financeira
 
-- Cadastro de contas bancárias.
+- [x] Cadastro de contas bancárias.
+
+Em Início → Contas bancárias → Nova conta, informe instituição, apelido único, tipo e saldo inicial em reais. O saldo aceita negativos e fica em zero quando omitido. Use vírgula para centavos. A tela /contas-bancarias consulta as contas do usuário autenticado, com acesso limitado por RLS. O total considera somente saldos iniciais. O Dashboard permanece demonstrativo até a integração das movimentações.
+
+A migração 20261229000200_accounts.sql foi aplicada no projeto cf-app-2-0 pelo SQL Editor. Ela adiciona bank_name e account_type à tabela accounts. A leitura foi testada na sessão web e uma escrita temporária foi revertida no banco. O fluxo completo de inclusão, soma e recarga foi testado com serviço local simulado. Para testar os valores, execute node tests/accounts.mjs. Para as restrições e o isolamento, execute node supabase/tests/isolation.mjs.
+
+Em Início → Minhas contas (/contas), cadastre luz, gás, internet e parcelas. A migração 20261229000300_bills.sql criou a tabela bills no Supabase, com RLS por usuário. Cada vencimento é independente. Informe o valor por cobrança e de 1 a 120 meses. Meses curtos usam o último dia disponível. A lista mostra o total em aberto do mês selecionado. Marcar como paga ou desfazer altera apenas paid_on, sem movimentar saldos bancários nem gerar despesas. Testes de datas em node tests/bills.mjs.
+
+Próximas entregas
+
 - Cadastro de categorias.
 - Cadastro de receitas.
 - Cadastro de despesas.
@@ -568,4 +577,4 @@ O CF App 2.0 deverá permitir que o usuário tenha controle sobre seu dinheiro, 
 
 **Princípio do projeto: construir uma base sólida, desenvolver por etapas e validar cada entrega antes de avançar.**
 
-**Status atual: Fase 2 validada na web com o Supabase.**
+**Status atual: Fase 3 em andamento. Contas a pagar e contas bancárias disponíveis separadamente.**

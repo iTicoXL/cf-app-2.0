@@ -103,11 +103,19 @@ export default function Dashboard() {
 
         <Pressable
           accessibilityRole="button"
-          onPress={() => router.push('/atalhos?tipo=contas')}
+          onPress={() => router.push('/contas')}
           style={styles.action}
         >
           <Text style={styles.actionIcon}>▤</Text>
           <Text style={styles.actionText}>Minhas contas</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/contas-bancarias')}
+          style={styles.action}
+        >
+          <Text style={styles.actionIcon}>🏦</Text>
+          <Text style={styles.actionText}>Contas bancárias</Text>
         </Pressable>
       </View>
 
@@ -225,11 +233,13 @@ const styles = StyleSheet.create({
   },
   quickActions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 10,
     marginBottom: 28,
   },
   action: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: '46%',
     backgroundColor: '#1B2C45',
     paddingVertical: 15,
     borderRadius: 14,
@@ -245,7 +255,7 @@ const styles = StyleSheet.create({
   },
   actionText: {
     color: '#D5DFED',
-    fontSize: 11,
+    fontSize: 14,
     fontWeight: '600',
     textAlign: 'center',
   },
