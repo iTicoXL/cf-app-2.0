@@ -1,4 +1,22 @@
-export type Category = { id: string; name: string };
+export const categoryLabels = {
+  receita: 'Receita',
+  despesa: 'Despesa',
+  ambas: 'Ambas',
+};
+export type CategoryKind = keyof typeof categoryLabels;
+export type Category = { id: string; name: string; kind?: CategoryKind };
+
+export function optionsFor(
+  categories: Category[],
+  kind: 'receita' | 'despesa',
+) {
+  const matches = categories.filter(
+    (item) => item.kind === kind || item.kind === 'ambas',
+  );
+  return kind === 'receita'
+    ? [{ id: '', name: 'Sem categoria' }, ...matches]
+    : matches;
+}
 
 export const duplicateMessage = 'Você já tem uma categoria com esse nome.';
 

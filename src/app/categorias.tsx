@@ -3,20 +3,29 @@ import { Pressable, Text, TextInput, View, StyleSheet } from 'react-native';
 import { Screen, theme } from '../components/Screen';
 import {
   type Category,
+  type CategoryKind,
+  categoryLabels,
   cleanName,
   duplicateMessage,
   validateName,
 } from '../features/categories/names';
-import { useCategories } from '../features/categories/useCategories';
+import { useOptions } from '../features/transactions/useOptions';
 import { supabase } from '../services/supabase';
 
 type Action =
   { kind: 'create' } | { kind: 'rename' | 'remove'; item: Category };
 
 export default function Categories() {
-  const { categories, loading, failed, reload } = useCategories();
+  const {
+    options: categories,
+    legacy,
+    loading,
+    failed,
+    reload,
+  } = useOptions('categories');
   const [action, setAction] = useState<Action>({ kind: 'create' });
   const [name, setName] = useState('');
+  const [kind, setKind] = useState<CategoryKind>('ambas');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -24,6 +33,7 @@ export default function Categories() {
   function change(next: Action) {
     setAction(next);
     setName(next.kind === 'rename' ? next.item.name : '');
+    setKind(next.kind === 'rename' ? (next.item.kind ?? 'ambas') : 'ambas');
     setError('');
     setNotice('');
   }
@@ -44,14 +54,21 @@ export default function Categories() {
     setNotice('');
     try {
       const table = supabase.from('categories');
+      const fields: Omit<Category, 'id'> = legacy
+        ? { name: value }
+        : { name: value, kind };
       const request =
         action.kind === 'create'
-          ? table.insert({ name: value })
+          ? table.insert(fields)
           : action.kind === 'rename'
-            ? table.update({ name: value }).eq('id', action.item.id)
+            ? table.update(fields).eq('id', action.item.id)
             : table.delete().eq('id', action.item.id);
       const { error } = await request.select('id').single();
       if (error?.code === '23505') return setError(duplicateMessage);
+      if (error?.code === '23514')
+        return setError(
+          'O tipo escolhido é incompatível com movimentações existentes. Use Ambas ou mantenha o tipo anterior.',
+        );
       if (error?.code === '23503')
         return setError(
           'Esta categoria está em uso. Altere a categoria das movimentações vinculadas antes de excluí-la.',
@@ -62,7 +79,7 @@ export default function Categories() {
         action.kind === 'create'
           ? 'Categoria cadastrada.'
           : action.kind === 'rename'
-            ? 'Categoria renomeada.'
+            ? 'Categoria atualizada.'
             : 'Categoria excluída.',
       );
       reload();
@@ -107,7 +124,7 @@ export default function Categories() {
           {removing
             ? 'Excluir categoria?'
             : action.kind === 'rename'
-              ? 'Renomear categoria'
+              ? 'Editar categoria'
               : 'Nova categoria'}
         </Text>
         {action.kind === 'remove' ? (
@@ -138,6 +155,41 @@ export default function Categories() {
               onSubmitEditing={submit}
               returnKeyType="done"
             />
+            {legacy ? (
+              <Text style={s.muted}>
+                A seleção de tipo requer a migração de categorias no Supabase.
+              </Text>
+            ) : (
+              <>
+                <Text style={s.muted}>Tipo de categoria</Text>
+                <View
+                  accessibilityRole="radiogroup"
+                  accessibilityLabel="Tipo de categoria"
+                  style={s.types}
+                >
+                  {(Object.keys(categoryLabels) as CategoryKind[]).map(
+                    (option) => (
+                      <Pressable
+                        key={option}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: kind === option }}
+                        disabled={busy}
+                        style={[s.type, kind === option && s.active]}
+                        onPress={() => {
+                          setKind(option);
+                          setError('');
+                          setNotice('');
+                        }}
+                      >
+                        <Text style={kind === option ? s.button : s.muted}>
+                          {categoryLabels[option]}
+                        </Text>
+                      </Pressable>
+                    ),
+                  )}
+                </View>
+              </>
+            )}
           </>
         )}
         {!!error && (
@@ -184,15 +236,20 @@ export default function Categories() {
           )}
           {categories.map((item) => (
             <View key={item.id} style={s.row}>
-              <Text style={s.name}>{item.name}</Text>
+              <View style={{ flexShrink: 1 }}>
+                <Text style={s.name}>{item.name}</Text>
+                {item.kind && (
+                  <Text style={s.muted}>{categoryLabels[item.kind]}</Text>
+                )}
+              </View>
               <View style={s.controls}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={'Renomear ' + item.name}
+                  accessibilityLabel={'Editar ' + item.name}
                   disabled={busy}
                   onPress={() => change({ kind: 'rename', item })}
                 >
-                  <Text style={s.link}>Renomear</Text>
+                  <Text style={s.link}>Editar</Text>
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
@@ -212,6 +269,17 @@ export default function Categories() {
 }
 
 const s = StyleSheet.create({
+  types: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  type: {
+    backgroundColor: theme.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 46,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    flexGrow: 1,
+  },
+  active: { backgroundColor: theme.accent },
   card: {
     padding: 18,
     backgroundColor: theme.card,

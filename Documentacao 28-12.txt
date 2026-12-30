@@ -1,8 +1,8 @@
 # CF APP 2.0 — Documento Geral do Projeto
 
-**Versão do documento:** 1.4
+**Versão do documento:** 1.7
 **Data de atualização:** 29/12/2026
-**Status:** Fase 3 em andamento. Contas a pagar, contas bancárias e categorias disponíveis.
+**Status:** Fase 3 em andamento. Movimentos com filtros, ordenação e resumo financeiro.
 
 ---
 
@@ -57,7 +57,7 @@ Cada movimentação deverá permitir:
 - Valor.
 - Data.
 - Tipo: receita ou despesa.
-- Categoria.
+- Categoria opcional na receita e obrigatória na despesa.
 - Conta bancária.
 - Forma de pagamento.
 - Observações.
@@ -75,7 +75,11 @@ Também será possível:
 
 O usuário poderá administrar suas próprias categorias.
 
-As categorias iniciais serão:
+Cada categoria tem um tipo. Receita identifica a origem do dinheiro, Despesa classifica uma saída e Ambas permite os dois usos. Uma categoria vinculada a lançamentos anteriores só pode mudar para um tipo compatível com todos eles.
+
+Receitas começam com “Sem categoria”. Essa opção grava um vínculo nulo e não cria uma categoria artificial. As origens iniciais são Salário, Freelance, Reembolso, Rendimentos e Outros. O cadastro do salário não exige decidir como ele será utilizado.
+
+Despesas exigem uma categoria. As cinco opções iniciais são:
 
 - Lazer.
 - Investimento.
@@ -160,7 +164,7 @@ Também será possível visualizar os saldos individualmente e o consolidado.
 
 Será criada uma área para consultar movimentações anteriores.
 
-Filtros previstos:
+Filtros disponíveis na aba Movimentos:
 
 - Data.
 - Período.
@@ -171,6 +175,12 @@ Filtros previstos:
 - Conta bancária.
 - Forma de pagamento.
 
+Use Todas, Receitas ou Despesas para selecionar o tipo. Os períodos rápidos são Todo o período, Hoje, Últimos 7 dias (incluindo hoje), Este mês e Mês anterior. Em Personalizado, informe as datas inicial e final em DD/MM/AAAA. Os dois limites entram na consulta. Repita a data para selecionar um único dia.
+
+A busca por descrição ignora acentos e diferenças entre maiúsculas e minúsculas. Em Mais filtros, combine categoria (inclusive Sem categoria), conta bancária, forma de pagamento e valores mínimo e máximo. Os valores são positivos, inclusive para despesas. A ordem inicial é Mais recentes. Também é possível escolher Mais antigas, Maior valor ou Menor valor. A ordenação por valor considera a quantia sem sinal.
+
+O resumo soma receitas e despesas de todos os resultados filtrados, em centavos, antes de dividir a lista em páginas de 25. O saldo do período é a soma das entradas menos a soma das saídas filtradas. Não inclui saldos iniciais nem compromissos sem lançamento. Ao selecionar só despesas, o saldo fica negativo. Limpar restaura todos os tipos, todo o período e a ordem inicial.
+
 Também será possível exportar os resultados filtrados mantendo o formato de relatório utilizado no sistema antigo.
 
 A intenção é facilitar a comparação manual dos gastos entre diferentes meses.
@@ -179,7 +189,30 @@ A intenção é facilitar a comparação manual dos gastos entre diferentes mese
 
 Será uma área dedicada ao planejamento de objetivos e compromissos financeiros.
 
-Ela deverá reunir três grandes funcionalidades.
+Ela deverá reunir quatro funcionalidades.
+
+### Orçamento mensal — Fase 5
+
+A opção C permite combinar valores fixos e percentuais no mesmo orçamento. Ao receber o holerite, o usuário seleciona o mês e as receitas líquidas que deseja distribuir. Uma receita sem categoria também pode entrar no cálculo. Cada receita só pode ser contada uma vez no mês.
+
+O usuário cria destinos como contas, reserva e uso pessoal. Cada destino recebe uma quantia em reais ou um percentual. A base proposta para os percentuais é o total das receitas selecionadas, antes de descontar os valores fixos. Ao incluir outra receita ou corrigir seu valor, recalcular os percentuais e manter as quantias fixas. Mostrar também a porcentagem equivalente de cada valor fixo.
+
+Exemplo com R$ 2.000,00 de salário líquido
+
+| Destino | Regra | Valor planejado | Parcela da renda |
+| --- | --- | ---: | ---: |
+| Contas | Fixo de R$ 800,00 | R$ 800,00 | 40% |
+| Reserva | 25% | R$ 500,00 | 25% |
+| Uso pessoal | 25% | R$ 500,00 | 25% |
+| Livre para distribuir | Restante | R$ 200,00 | 10% |
+
+O restante é a renda selecionada menos a soma dos valores planejados. Calcular em centavos, arredondar cada parcela percentual ao centavo e deixar eventuais diferenças no restante. Se o resultado for negativo, mostrar quanto excedeu a renda e pedir ajuste antes de confirmar. Por exemplo, com R$ 1.200,00 de renda e R$ 820,00 fixos para contas, a participação é de 68,33% e restam R$ 380,00 antes das outras reservas.
+
+- Permitir ajustar as regras durante o mês e copiar as regras do mês anterior, sem copiar lançamentos ou pagamentos.
+- Vincular categorias aos destinos e comparar planejado, realizado e restante. Contabilizar cada lançamento apenas uma vez.
+- Alertar quando um destino ultrapassar o limite e mostrar o valor excedente.
+- Planejar uma quantia não gera despesa, transferência ou aporte. Apenas movimentações efetivas afetam o saldo. Evitar duplicar gastos entre contas a pagar, compras e faturas.
+- O orçamento está previsto para a Fase 5. Nesta etapa, a classificação das receitas é independente da distribuição do dinheiro.
 
 ### Objetivos financeiros
 
@@ -412,9 +445,9 @@ O Expo Router gerencia as quatro abas em src/app/(tabs). A pasta src/components 
 
 O arquivo demo.ts de movimentações fornece oito exemplos em centavos. O saldo considera saldo inicial zero, R$ 5.800,00 em receitas e R$ 2.200,00 em saídas, incluindo investimentos. O Dashboard mostra os três registros recentes e “Ver todas” abre o histórico completo.
 
-Cartões, Planejamento e os atalhos de receita e despesa são prévias. Para testar no navegador, execute npm.cmd run web. Em 29/12, as quatro abas e o caminho Nova receita → Ver movimentos foram verificados na web. Falta validar a nova navegação em aparelho físico e aprovar a identidade visual.
+Cartões e Planejamento são prévias. Para testar no navegador, execute npm.cmd run web. Em 29/12, as quatro abas e o caminho Nova receita → Ver movimentos foram verificados na web. Falta validar a nova navegação em aparelho físico e aprovar a identidade visual.
 
-A autenticação por e-mail e senha e a primeira migração estão ativas no projeto cf-app-2-0. O Dashboard e o histórico continuam fictícios. A gravação de movimentações pertence à Fase 3.
+A autenticação por e-mail e senha e a primeira migração estão ativas no projeto cf-app-2-0. Com uma sessão ativa, o histórico e os três lançamentos recentes vêm da tabela transactions. O resumo e o gráfico ainda usam exemplos.
 
 # 8. Plano de desenvolvimento
 
@@ -434,7 +467,7 @@ O cliente fica em src/services/supabase.ts. Sem as duas variáveis públicas, a 
 
 ### Configuração de referência para um projeto novo
 
-1. Criar um projeto Supabase e executar uma vez no SQL Editor os arquivos de supabase/migrations em ordem numérica antes do primeiro cadastro. A primeira migração cria accounts, categories e transactions com RLS. O gatilho cria cinco categorias para cada novo usuário.
+1. Criar um projeto Supabase e executar uma vez no SQL Editor os arquivos de supabase/migrations em ordem numérica antes do primeiro cadastro. A primeira migração cria accounts, categories e transactions com RLS. Após a migração de tipos, o gatilho cria cinco categorias de receita e cinco de despesa para novos usuários.
 2. Habilitar o provedor de e-mail, manter a confirmação por e-mail e configurar a URL do site para uma página acessível pelo dispositivo que abrirá o link. Para o teste web na mesma máquina, usar a URL local exibida pelo Expo. Após confirmar, voltar ao app para entrar.
 3. Copiar .env.example para .env.local e preencher EXPO_PUBLIC_SUPABASE_URL e EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY com a URL do projeto e a chave sb_publishable_. Nunca incluir senha do banco, service_role ou chave secreta no aplicativo.
 4. Reiniciar o Expo com npm.cmd run web. Testar cadastro, confirmação, entrada, Nova despesa, recarga e saída com dois usuários. Confirmar o isolamento e repetir no Android.
@@ -457,21 +490,25 @@ Cadastro, confirmação de e-mail, login e leitura das cinco categorias iniciais
 
 - [x] Cadastro de contas bancárias.
 
-Em Início → Contas bancárias → Nova conta, informe instituição, apelido único, tipo e saldo inicial em reais. O saldo aceita negativos e fica em zero quando omitido. Use vírgula para centavos. A tela /contas-bancarias consulta as contas do usuário autenticado, com acesso limitado por RLS. O total considera somente saldos iniciais. O Dashboard permanece demonstrativo até a integração das movimentações.
+Em Início → Contas bancárias → Nova conta, informe instituição, apelido único, tipo e saldo inicial em reais. O saldo aceita negativos e fica em zero quando omitido. Use vírgula para centavos. A tela /contas-bancarias consulta as contas do usuário autenticado, com acesso limitado por RLS. O total considera somente saldos iniciais. O saldo inicial não é alterado ao cadastrar movimentações.
 
 A migração 20261229000200_accounts.sql foi aplicada no projeto cf-app-2-0 pelo SQL Editor. Ela adiciona bank_name e account_type à tabela accounts. A leitura foi testada na sessão web e uma escrita temporária foi revertida no banco. O fluxo completo de inclusão, soma e recarga foi testado com serviço local simulado. Para testar os valores, execute node tests/accounts.mjs. Para as restrições e o isolamento, execute node supabase/tests/isolation.mjs.
 
 Em Início → Minhas contas (/contas), cadastre luz, gás, internet e parcelas. A migração 20261229000300_bills.sql criou a tabela bills no Supabase, com RLS por usuário. Cada vencimento é independente. Informe o valor por cobrança e de 1 a 120 meses. Meses curtos usam o último dia disponível. A lista mostra o total em aberto do mês selecionado. Marcar como paga ou desfazer altera apenas paid_on, sem movimentar saldos bancários nem gerar despesas. Testes de datas em node tests/bills.mjs.
 
-Em Início → Acesso rápido → Categorias, o usuário pode criar, renomear e excluir categorias. Os atalhos Nova receita e Nova despesa também permitem gerenciar a mesma lista. O app rejeita nomes vazios e repetidos, ignorando diferenças de caixa e espaços extras. A exclusão exige confirmação e o banco protege categorias usadas em movimentações. A tela /categorias utiliza a tabela categories existente, com RLS. Para validar nomes, execute node tests/categories.mjs.
+A migração 20261229000400_category_types.sql habilita os tipos de categoria e as receitas sem categoria. Em projetos que já receberam as três primeiras migrações, execute somente esse arquivo, uma vez, no SQL Editor. A alteração foi validada localmente. Até a atualização do banco, o app mantém o cadastro anterior e indica a pendência. Categorias personalizadas existentes permanecem disponíveis para ambos os tipos. As cinco categorias originais passam a Despesa, salvo quando já usadas em receitas. As novas origens são adicionadas sem duplicar nomes existentes.
+
+Em Início → Acesso rápido → Categorias, o usuário pode criar, editar o tipo, renomear e excluir categorias. Os atalhos Nova receita e Nova despesa também permitem gerenciar a mesma lista. O app rejeita nomes vazios e repetidos, ignorando diferenças de caixa e espaços extras. A exclusão exige confirmação e o banco protege categorias usadas em movimentações. A tela /categorias utiliza a tabela categories existente, com RLS. Para validar nomes, execute node tests/categories.mjs.
+
+Em Início → Acesso rápido ou na aba Movimentos, selecione Receita ou Despesa. Informe descrição, valor positivo, data, conta bancária e forma de pagamento ou recebimento. Selecione uma categoria na despesa. Na receita, a origem é opcional após a migração de tipos. Responsável e observações são opcionais. O tipo define o sinal em centavos. O cadastro não liquida contas a pagar nem gera faturas. A conta e a categoria podem ser cadastradas pelos links do formulário. Ao voltar, selecione a opção criada.
+
+A aba Movimentos lista os lançamentos por data, em páginas de 25. Toque em um lançamento para consultar os detalhes. Testes locais em node tests/transactions.mjs e node supabase/tests/isolation.mjs. Falta validar o fluxo na sessão real.
+
+Filtros combinados, ordenação e resumo financeiro dinâmico implementados conforme a seção 2.6. Testes em node tests/filters.mjs.
 
 Próximas entregas
 
-- Cadastro de receitas.
-- Cadastro de despesas.
 - Edição e exclusão de movimentações.
-- Histórico financeiro.
-- Filtros e consultas.
 
 ## Fase 4 — Cartões de crédito
 
@@ -484,6 +521,8 @@ Próximas entregas
 - Controle de reembolsos.
 
 ## Fase 5 — Planejamento financeiro
+
+- Criar o orçamento mensal misto detalhado na seção 2.7, com valores fixos e percentuais, saldo livre, comparação com os gastos e cópia das regras entre meses.
 
 - Cadastro de objetivos.
 - Acompanhamento de metas.
@@ -578,4 +617,4 @@ O CF App 2.0 deverá permitir que o usuário tenha controle sobre seu dinheiro, 
 
 **Princípio do projeto: construir uma base sólida, desenvolver por etapas e validar cada entrega antes de avançar.**
 
-**Status atual: Fase 3 em andamento. Contas a pagar, contas bancárias e categorias disponíveis.**
+**Status atual: Fase 3 em andamento. Movimentos com filtros, ordenação e resumo financeiro.**

@@ -18,7 +18,9 @@ export default function Dashboard() {
     <Screen>
       <View style={styles.header}>
         <View>
-          <Text style={styles.greeting}>Olá! 👋 · Demonstração</Text>
+          <Text style={styles.greeting}>
+            {preview ? 'Olá! 👋 · Demonstração' : 'Olá! 👋'}
+          </Text>
           <Text style={styles.headerTitle}>Meu financeiro</Text>
         </View>
 
@@ -37,7 +39,7 @@ export default function Dashboard() {
       )}
       {!preview && (
         <Text style={styles.greeting}>
-          Sessão iniciada. Os valores abaixo são fictícios.
+          O resumo e o gráfico são exemplos. As últimas movimentações são suas.
         </Text>
       )}
 

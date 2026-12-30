@@ -1,7 +1,130 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { supabase } from '../../services/supabase';
+import { displayDate } from '../bills/dates';
+import { formatCents } from '../../utils/money';
+import { methods, type Payment } from './entry';
 import { transactions, formatCurrency } from './demo';
 
 export function TransactionList({ limit }: { limit?: number }) {
+  return supabase ? <History limit={limit} /> : <Examples limit={limit} />;
+}
+
+export type Movement = {
+  id: string;
+  description: string;
+  occurred_on: string;
+  amount_cents: number;
+  payment_method: Payment;
+  notes: string | null;
+  responsible: string | null;
+  accounts: { name: string } | null;
+  categories: { name: string } | null;
+};
+
+export const detailColumns =
+  'id,description,occurred_on,amount_cents,payment_method,notes,responsible,accounts(name),categories(name)';
+
+function History({ limit = 3 }: { limit?: number }) {
+  const [items, setItems] = useState<Movement[]>([]);
+  const [status, setStatus] = useState<'loading' | 'failed' | 'ready'>(
+    'loading',
+  );
+  const load = useCallback(() => {
+    if (!supabase) return;
+    const controller = new AbortController();
+    setStatus('loading');
+    supabase
+      .from('transactions')
+      .select(detailColumns)
+      .order('occurred_on', { ascending: false })
+      .order('id')
+      .limit(limit)
+      .abortSignal(controller.signal)
+      .returns<Movement[]>()
+      .then(({ data, error }) => {
+        if (controller.signal.aborted) return;
+        setItems(data ?? []);
+        setStatus(error ? 'failed' : 'ready');
+      });
+    return () => controller.abort();
+  }, [limit]);
+  useFocusEffect(load);
+  if (status === 'loading')
+    return <Text style={styles.info}>Carregando movimentações…</Text>;
+  if (status === 'failed')
+    return (
+      <Pressable accessibilityRole="button" onPress={load}>
+        <Text style={styles.link}>Falha ao carregar. Tentar novamente</Text>
+      </Pressable>
+    );
+  if (!items.length)
+    return <Text style={styles.info}>Nenhuma movimentação registrada.</Text>;
+  return <MovementCards items={items} />;
+}
+
+export function MovementCards({ items }: { items: Movement[] }) {
+  const [expanded, setExpanded] = useState<string>();
+  return (
+    <>
+      {items.map((item) => {
+        const income = item.amount_cents > 0;
+        const open = expanded === item.id;
+        return (
+          <Pressable
+            key={item.id}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: open }}
+            style={styles.transactionCard}
+            onPress={() => setExpanded(open ? undefined : item.id)}
+          >
+            <View style={{ flex: 1, gap: 5 }}>
+              <View style={styles.line}>
+                <Text style={[styles.transactionName, { flexShrink: 1 }]}>
+                  {item.description}
+                </Text>
+                <Text
+                  style={
+                    income
+                      ? styles.transactionIncome
+                      : styles.transactionExpense
+                  }
+                >
+                  {income ? '+ ' : '− '}
+                  {formatCents(Math.abs(item.amount_cents))}
+                </Text>
+              </View>
+              <Text style={styles.info}>
+                {displayDate(item.occurred_on)} ·{' '}
+                {item.categories?.name ?? 'Sem categoria'} ·{' '}
+                {item.accounts?.name}
+              </Text>
+              {open && (
+                <>
+                  <Text style={styles.info}>
+                    {income ? 'Receita' : 'Despesa'} ·{' '}
+                    {methods[item.payment_method]}
+                  </Text>
+                  {!!item.responsible && (
+                    <Text style={styles.info}>
+                      Responsável: {item.responsible}
+                    </Text>
+                  )}
+                  {!!item.notes && (
+                    <Text style={styles.info}>{item.notes}</Text>
+                  )}
+                </>
+              )}
+            </View>
+          </Pressable>
+        );
+      })}
+    </>
+  );
+}
+
+function Examples({ limit }: { limit?: number }) {
   return (
     <>
       {transactions.slice(0, limit).map((transaction) => (
@@ -32,6 +155,15 @@ export function TransactionList({ limit }: { limit?: number }) {
 }
 
 const styles = StyleSheet.create({
+  info: { color: '#B4C4DC', fontSize: 14, lineHeight: 20 },
+  link: { color: '#80AEFF', fontWeight: 'bold', paddingVertical: 16 },
+  line: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   transactionCard: {
     flexDirection: 'row',
     alignItems: 'center',

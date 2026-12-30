@@ -89,6 +89,25 @@ function insert(account, category) {
   );
 }
 await insert(accountA, categoryA);
+await db.query(
+  "insert into transactions(description,amount_cents,occurred_on,payment_method,account_id,category_id,notes,responsible) values ('Serviço',102590,current_date,'transferencia',$1,$2,'Projeto','Ana')",
+  [accountA, categoryA],
+);
+const history = await db.query(`
+  select t.amount_cents, t.notes, t.responsible, a.name as account_name, c.id as category_id
+  from transactions t
+  join accounts a on a.id=t.account_id and a.user_id=t.user_id
+  join categories c on c.id=t.category_id and c.user_id=t.user_id
+  order by t.amount_cents
+`);
+assert.deepEqual(
+  history.rows.map((row) => row.amount_cents),
+  [-2590, 102590],
+);
+assert.equal(history.rows[1].responsible, 'Ana');
+assert.equal(history.rows[1].notes, 'Projeto');
+assert.equal(history.rows[1].account_name, 'Principal');
+assert.equal(history.rows[1].category_id, categoryA);
 await assert.rejects(
   db.query('delete from categories where id=$1', [categoryA]),
   { code: '23503' },
@@ -156,5 +175,67 @@ await assert.rejects(db.query('update categories set user_id=$1', [a]), {
 });
 await insert(accountB, categoryB);
 assert.equal((await db.query('select * from transactions')).rows.length, 1);
+// Aplicar a atualização após criar lançamentos dos dois tipos no esquema antigo.
+await db.exec('reset role');
+await db.exec(
+  await readFile(
+    new URL('../migrations/20261229000400_category_types.sql', import.meta.url),
+    'utf8',
+  ),
+);
+const c = '00000000-0000-4000-8000-000000000003';
+await db.exec(
+  `insert into auth.users values ('${c}'); set role authenticated; set request.jwt.claim.sub = '${c}'`,
+);
+assert.deepEqual(
+  (
+    await db.query(
+      'select kind,count(*)::int as n from categories group by kind order by kind',
+    )
+  ).rows,
+  [
+    { kind: 'despesa', n: 5 },
+    { kind: 'receita', n: 5 },
+  ],
+);
+await db.exec(`set request.jwt.claim.sub = '${a}'`);
+assert.equal(
+  (await db.query('select kind from categories where id=$1', [categoryA]))
+    .rows[0].kind,
+  'ambas',
+);
+assert.equal(
+  (await db.query('select count(*)::int as n from transactions')).rows[0].n,
+  2,
+);
+await assert.rejects(
+  db.query("update categories set kind='receita' where id=$1", [categoryA]),
+  { code: '23514' },
+);
+await db.exec(`set request.jwt.claim.sub = '${b}'`);
+const salary = (
+  await db.query(
+    "select id from categories where name='Salário' and kind='receita'",
+  )
+).rows[0].id;
+const income = (category) =>
+  db.query(
+    "insert into transactions(description,amount_cents,occurred_on,payment_method,account_id,category_id) values ('Salário',200000,current_date,'pix',$1,$2) returning category_id",
+    [accountB, category],
+  );
+assert.equal((await income(null)).rows[0].category_id, null);
+assert.equal((await income(salary)).rows[0].category_id, salary);
+await assert.rejects(income(categoryB), { code: '23514' });
+await assert.rejects(insert(accountB, null), { code: '23514' });
+await assert.rejects(insert(accountB, salary), { code: '23514' });
+await assert.rejects(income(categoryA), { code: '23503' });
+await assert.rejects(
+  db.query('update transactions set amount_cents=-1 where category_id is null'),
+  { code: '23514' },
+);
+await assert.rejects(
+  db.query("update categories set kind='despesa' where id=$1", [salary]),
+  { code: '23514' },
+);
 await db.close();
 console.log('OK: categorias, permissões e isolamento entre usuários');
