@@ -1,8 +1,8 @@
 # CF APP 2.0 — Documento Geral do Projeto
 
-**Versão do documento:** 1.17
+**Versão do documento:** 1.18
 **Data de atualização:** 30/12/2026
-**Status:** Fase 4. Controle de compras de terceiros e reembolsos implementado. Migração aplicada e histórico de recebimentos parciais e quitação verificado no navegador.
+**Status:** Fase 5 iniciada. Migração do orçamento mensal aplicada. Cadastro com valores fixos e percentuais, atualização e persistência após recarregar a página validados no navegador.
 
 ---
 
@@ -212,7 +212,7 @@ O restante é a renda selecionada menos a soma dos valores planejados. Calcular 
 - Vincular categorias aos destinos e comparar planejado, realizado e restante. Contabilizar cada lançamento apenas uma vez.
 - Alertar quando um destino ultrapassar o limite e mostrar o valor excedente.
 - Planejar uma quantia não gera despesa, transferência ou aporte. Apenas movimentações efetivas afetam o saldo. Evitar duplicar gastos entre contas a pagar, compras e faturas.
-- O orçamento está previsto para a Fase 5. Nesta etapa, a classificação das receitas é independente da distribuição do dinheiro.
+- A classificação das receitas é independente da distribuição do dinheiro.
 
 ### Objetivos financeiros
 
@@ -445,7 +445,7 @@ O Expo Router gerencia as quatro abas em src/app/(tabs). A pasta src/components 
 
 O arquivo demo.ts de movimentações fornece oito exemplos em centavos. O saldo considera saldo inicial zero, R$ 5.800,00 em receitas e R$ 2.200,00 em saídas, incluindo investimentos. O Dashboard mostra os três registros recentes e “Ver todas” abre o histórico completo.
 
-Cartões e Planejamento são prévias. Para testar no navegador, execute npm.cmd run web. Em 29/12, as quatro abas e o caminho Nova receita → Ver movimentos foram verificados na web. Falta validar a nova navegação em aparelho físico e aprovar a identidade visual.
+Na Fase 1, Cartões e Planejamento eram prévias. Para testar no navegador, execute npm.cmd run web. Em 29/12, as quatro abas e o caminho Nova receita → Ver movimentos foram verificados na web. Falta validar a nova navegação em aparelho físico e aprovar a identidade visual.
 
 A autenticação por e-mail e senha e a primeira migração estão ativas no projeto cf-app-2-0. Com uma sessão ativa, o histórico e os três lançamentos recentes vêm da tabela transactions. O resumo e o gráfico ainda usam exemplos.
 
@@ -586,14 +586,17 @@ Com recebimentos registrados, a compra não pode ser excluída, mudar de respons
 
 ## Fase 5 — Planejamento financeiro
 
-- Criar o orçamento mensal misto detalhado na seção 2.7, com valores fixos e percentuais, saldo livre, comparação com os gastos e cópia das regras entre meses.
+- Orçamento mensal misto implementado (seção 2.7). Executar supabase/migrations/20261230184756_monthly_budgets.sql no SQL Editor do Supabase antes do primeiro uso.
+- Em Planejamento, escolha o mês, selecione receitas (inclusive sem categoria), adicione destinos e salve. Cada percentual incide sobre a renda total selecionada. Valores fixos permanecem iguais. A soma não pode ultrapassar a renda.
+- Vincule categorias para comparar os gastos pessoais com o orçamento. Cada categoria pode pertencer a um único destino no mês. A parcela de terceiros fica fora da comparação.
+- Copiar o mês anterior substitui os destinos e mantém a seleção de receitas do mês atual. Revise e salve. O orçamento não movimenta dinheiro.
 
 - Cadastro de objetivos.
 - Acompanhamento de metas.
 - Cadastro de dívidas.
 - Controle de valores a receber.
-- Cadastro de contas fixas.
-- Acompanhamento de vencimentos.
+- Cadastro de contas fixas já disponível em Contas.
+- Acompanhamento de vencimentos já disponível em Contas.
 
 ## Fase 6 — Dashboard e relatórios
 

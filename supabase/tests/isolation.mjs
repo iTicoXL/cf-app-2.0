@@ -944,5 +944,81 @@ await db.exec(`set request.jwt.claim.sub='${b}'`);
 await db.query('delete from card_reimbursements where id=$1', [receiptId]);
 assert.equal(await pendingShare(), 3000);
 assert.equal(await bank(), beforeReimbursement + 5000);
+await db.exec('reset role');
+await db.exec(
+  await readFile(
+    new URL(
+      '../migrations/20261230184756_monthly_budgets.sql',
+      import.meta.url,
+    ),
+    'utf8',
+  ),
+);
+await db.exec('set role anon');
+await assert.rejects(db.query('select * from monthly_budgets'), {
+  code: '42501',
+});
+await db.exec(
+  `reset role;set role authenticated;set request.jwt.claim.sub='${b}'`,
+);
+const salaryId = (
+  await db.query(
+    "insert into transactions(description,amount_cents,occurred_on,payment_method,account_id) values ('Salário líquido',200000,'2027-03-01','pix',$1) returning id",
+    [accountB],
+  )
+).rows[0].id;
+const budgetRules = [
+  { name: 'Contas', mode: 'fixed', value: 80000, categories: [categoryB] },
+  { name: 'Reserva', mode: 'percent', value: 2500, categories: [] },
+];
+const saveBudget = (ids, rules, month = '2027-03-01') =>
+  db.query(
+    'insert into monthly_budgets(month_start,income_ids,rules) values($1,$2,$3) returning revision',
+    [month, ids, JSON.stringify(rules)],
+  );
+const bankAtPlan = await bank();
+const historyAtPlan = (await db.query('select count(*) from movement_history'))
+  .rows;
+await assert.rejects(saveBudget([salaryId, salaryId], budgetRules), {
+  code: '23514',
+});
+await assert.rejects(saveBudget([salaryId], budgetRules, '2027-04-01'), {
+  code: '23514',
+});
+for (const extra of [
+  { value: 160000, mode: 'fixed' },
+  { categories: [categoryB] },
+  { categories: [categoryA] },
+  { categories: [salary] },
+  { value: 0 },
+  { value: 10001 },
+  { name: 'CONTAS' },
+]) {
+  await assert.rejects(
+    saveBudget([salaryId], [budgetRules[0], { ...budgetRules[1], ...extra }]),
+    { code: '23514' },
+  );
+}
+await saveBudget([salaryId], budgetRules);
+await assert.rejects(saveBudget([salaryId], budgetRules), { code: '23505' });
+const updateBudget = () =>
+  db.query(
+    'update monthly_budgets set rules=$1 where revision=1 returning revision',
+    [JSON.stringify([budgetRules[0]])],
+  );
+assert.equal(Number((await updateBudget()).rows[0].revision), 2);
+assert.equal((await updateBudget()).rows.length, 0);
+assert.equal(await bank(), bankAtPlan);
+assert.deepEqual(
+  (await db.query('select count(*) from movement_history')).rows,
+  historyAtPlan,
+);
+await db.exec(`set request.jwt.claim.sub='${a}'`);
+assert.deepEqual((await db.query('select * from monthly_budgets')).rows, []);
+assert.equal(
+  (await db.query('update monthly_budgets set rules=rules')).affectedRows,
+  0,
+);
+await assert.rejects(saveBudget([salaryId], budgetRules), { code: '23514' });
 await db.close();
 console.log('OK: categorias, permissões e isolamento entre usuários');
