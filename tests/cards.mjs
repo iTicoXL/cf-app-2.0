@@ -1,4 +1,9 @@
 import assert from 'node:assert/strict';
+import { projectedLimit } from '../src/features/cards/limits.ts';
+assert.equal(projectedLimit(5000, 6000), -1000);
+assert.equal(projectedLimit(5000, 6000, 4000), 3000);
+assert.equal(projectedLimit(5000, 4000, 4000), 5000);
+assert.equal(projectedLimit(5000, null), null);
 import { cardDraft, prepareCard } from '../src/features/cards/card.ts';
 import { parseCents } from '../src/utils/money.ts';
 

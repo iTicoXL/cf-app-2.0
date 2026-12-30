@@ -13,6 +13,8 @@ type Account = {
   bank_name: string | null;
   account_type: string;
   opening_balance_cents: number;
+  balance_cents?: number;
+  invoice_paid_cents?: number;
 };
 
 export default function Accounts() {
@@ -34,8 +36,8 @@ export default function Accounts() {
     async function load() {
       if (!supabase) return;
       const { data, error } = await supabase
-        .from('accounts')
-        .select(columns)
+        .from('account_balances')
+        .select('*')
         .order('name')
         .abortSignal(controller.signal);
       if (controller.signal.aborted) return;
@@ -139,7 +141,7 @@ export default function Accounts() {
     );
 
   const total = accounts.reduce(
-    (sum, item) => sum + item.opening_balance_cents,
+    (sum, item) => sum + (item.balance_cents ?? item.opening_balance_cents),
     0,
   );
 
@@ -246,7 +248,7 @@ export default function Accounts() {
       ) : (
         <>
           <View style={s.card}>
-            <Text style={s.detail}>Total dos saldos iniciais</Text>
+            <Text style={s.detail}>Saldo atual das contas</Text>
             <Text style={s.total}>{formatCents(total)}</Text>
             <Text style={s.detail}>
               {accounts.length === 1
@@ -283,13 +285,27 @@ export default function Accounts() {
                 {item.bank_name ?? 'Banco não informado'} · {item.account_type}
               </Text>
               <View style={s.row}>
-                <Text style={s.detail}>Saldo inicial</Text>
+                <Text style={s.detail}>Saldo atual</Text>
                 <Text
-                  style={[s.amount, item.opening_balance_cents < 0 && s.error]}
+                  style={[
+                    s.amount,
+                    (item.balance_cents ?? item.opening_balance_cents) < 0 &&
+                      s.error,
+                  ]}
                 >
-                  {formatCents(item.opening_balance_cents)}
+                  {formatCents(
+                    item.balance_cents ?? item.opening_balance_cents,
+                  )}
                 </Text>
               </View>
+              <Text style={s.detail}>
+                Saldo inicial · {formatCents(item.opening_balance_cents)}
+              </Text>
+              {!!item.invoice_paid_cents && (
+                <Text style={s.detail}>
+                  Faturas pagas · {formatCents(item.invoice_paid_cents)}
+                </Text>
+              )}
             </View>
           ))}
         </>

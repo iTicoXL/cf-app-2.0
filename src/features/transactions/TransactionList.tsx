@@ -19,12 +19,17 @@ export type Movement = {
   payment_method: Payment;
   notes: string | null;
   responsible: string | null;
+  card_name?: string | null;
+  installments?: number | null;
   accounts: { name: string } | null;
   categories: { name: string } | null;
 };
 
 export const detailColumns =
   'id,description,occurred_on,amount_cents,payment_method,notes,responsible,accounts(name),categories(name)';
+
+export const historyColumns =
+  'id,description,occurred_on,amount_cents,payment_method,notes,responsible,accounts,categories,card_name,installments';
 
 function History({ limit = 3 }: { limit?: number }) {
   const [items, setItems] = useState<Movement[]>([]);
@@ -36,8 +41,8 @@ function History({ limit = 3 }: { limit?: number }) {
     const controller = new AbortController();
     setStatus('loading');
     supabase
-      .from('transactions')
-      .select(detailColumns)
+      .from('movement_history')
+      .select(historyColumns)
       .order('occurred_on', { ascending: false })
       .order('id')
       .limit(limit)
@@ -98,7 +103,14 @@ export function MovementCards({ items }: { items: Movement[] }) {
                 <Text style={styles.info}>
                   {displayDate(item.occurred_on)} ·{' '}
                   {item.categories?.name ?? 'Sem categoria'} ·{' '}
-                  {item.accounts?.name}
+                  {item.card_name
+                    ? 'Crédito · ' +
+                      item.card_name +
+                      ' · ' +
+                      (item.installments === 1
+                        ? 'À vista'
+                        : item.installments + 'x')
+                    : item.accounts?.name}
                 </Text>
                 {open && (
                   <>

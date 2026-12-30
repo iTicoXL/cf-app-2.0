@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Screen } from '../components/Screen';
 import { displayDate } from '../features/bills/dates';
 import {
@@ -11,6 +11,10 @@ import { detailColumns } from '../features/transactions/TransactionList';
 import { methods } from '../features/transactions/entry';
 import { supabase } from '../services/supabase';
 import { formatCents } from '../utils/money';
+import {
+  Form as PurchaseForm,
+  type StoredPurchase,
+} from '../features/cards/Purchases';
 
 function close() {
   if (router.canGoBack()) router.back();
@@ -21,7 +25,9 @@ export default function MovementScreen() {
   const { id, acao } = useLocalSearchParams();
   if (
     typeof id !== 'string' ||
-    !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id) ||
+    !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(
+      id.replace(/^card-/, ''),
+    ) ||
     (acao !== 'editar' && acao !== 'excluir') ||
     !supabase
   )
@@ -30,7 +36,130 @@ export default function MovementScreen() {
         <Cancel />
       </Screen>
     );
+  if (id.startsWith('card-'))
+    return (
+      <PurchaseAction
+        key={id + acao}
+        id={id.slice(5)}
+        editing={acao === 'editar'}
+      />
+    );
   return <Action key={id + acao} id={id} editing={acao === 'editar'} />;
+}
+
+function PurchaseAction({ id, editing }: { id: string; editing: boolean }) {
+  const [purchase, setPurchase] = useState<StoredPurchase | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    supabase
+      ?.from('card_purchases')
+      .select(
+        'id,description,total_cents,installments,purchased_on,responsible,notes,revision,closing_day,due_day,category_id,categories(name),credit_cards(id,name,bank_name,limit_cents,archived,closing_day,due_day)',
+      )
+      .eq('id', id)
+      .abortSignal(ctrl.signal)
+      .returns<StoredPurchase[]>()
+      .maybeSingle()
+      .then(({ data, error }) => {
+        if (ctrl.signal.aborted) return;
+        if (!data?.credit_cards)
+          setError(
+            error
+              ? 'Falha ao carregar a compra. Volte e tente novamente.'
+              : 'Compra indisponível.',
+          );
+        else setPurchase(data);
+      });
+    return () => ctrl.abort();
+  }, [id]);
+  async function remove() {
+    if (!supabase || !purchase || busy || editing) return;
+    setBusy(true);
+    try {
+      const { error } = await supabase
+        .from('card_purchases')
+        .delete()
+        .eq('id', id)
+        .eq('revision', purchase.revision)
+        .select('id')
+        .single();
+      if (error?.message === 'invoice_has_payment')
+        return setError(
+          'Esta compra tem parcela em uma fatura com pagamento e não pode ser excluída.',
+        );
+      if (error?.code === 'PGRST116')
+        return setError(
+          'A compra mudou ou foi excluída. Volte ao histórico e confira.',
+        );
+      if (error) throw error;
+      close();
+    } catch {
+      setError('Não foi possível confirmar a exclusão. Confira o histórico.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (!purchase)
+    return (
+      <Screen title="Compra">
+        <Text style={s.text}>{error || 'Carregando…'}</Text>
+        <Cancel />
+      </Screen>
+    );
+  const card = {
+    ...purchase.credit_cards,
+    closing_day: purchase.closing_day,
+    due_day: purchase.due_day,
+  };
+  if (editing)
+    return (
+      <Screen>
+        <View style={{ gap: 14 }}>
+          <PurchaseForm
+            card={card}
+            purchase={purchase}
+            close={close}
+            saved={close}
+          />
+        </View>
+      </Screen>
+    );
+  return (
+    <Screen title="Excluir compra?">
+      <Text style={s.text}>
+        {purchase.description} · {formatCents(purchase.total_cents)}
+      </Text>
+      <Text style={s.text}>
+        {card.name} · {displayDate(purchase.purchased_on)} ·{' '}
+        {purchase.installments === 1
+          ? 'À vista'
+          : purchase.installments + ' parcelas'}
+      </Text>
+      <Text style={s.text}>
+        A compra sairá de Movimentos e todas as suas parcelas serão excluídas
+        permanentemente. Se houver uma conta vinculada, ela voltará a ficar
+        pendente.
+      </Text>
+      {!!error && (
+        <Text accessibilityRole="alert" style={{ color: '#FFADA9' }}>
+          {error}
+        </Text>
+      )}
+      <Pressable
+        accessibilityRole="button"
+        disabled={busy}
+        style={s.remove}
+        onPress={remove}
+      >
+        <Text style={s.label}>
+          {busy ? 'Excluindo…' : 'Confirmar exclusão'}
+        </Text>
+      </Pressable>
+      <Cancel disabled={busy} />
+    </Screen>
+  );
 }
 
 function Cancel({ disabled = false }) {
@@ -130,7 +259,8 @@ function Action({ id, editing }: { id: string; editing: boolean }) {
         {item.categories?.name ?? 'Sem categoria'}
       </Text>
       <Text style={s.text}>
-        A exclusão é permanente e altera o resumo financeiro.
+        A exclusão é permanente e altera o resumo financeiro. Se houver uma
+        conta vinculada, ela voltará a ficar pendente.
       </Text>
       {!!error && (
         <Text accessibilityRole="alert" style={{ color: '#FFADA9' }}>

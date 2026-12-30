@@ -1,4 +1,6 @@
 import { Link } from 'expo-router';
+import { BillPicker } from '../bills/BillPicker';
+import { billValue, billError, type Bill } from '../bills/links';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Screen, theme } from '../../components/Screen';
@@ -9,8 +11,13 @@ import { methods, prepareEntry, type Kind, type Payment } from './entry';
 import { useOptions, type Option } from './useOptions';
 import { optionsFor } from '../categories/names';
 import type { Movement } from './TransactionList';
+import { useCardLimits } from '../cards/useCardLimits';
+import { LimitPreview } from '../cards/LimitSummary';
+import { preparePurchase } from '../cards/purchase';
+import { schedule } from '../cards/installments';
+import { Schedule } from '../cards/Purchases';
 
-function Choices({
+export function Choices({
   label,
   items,
   selected,
@@ -110,11 +117,14 @@ export type EditableMovement = Movement & {
 export function EntryForm({
   kind: initialKind,
   edit,
+  settle,
 }: {
   kind: Kind;
+  settle?: { bill: Bill; close: () => void; done: () => void };
   edit?: { item: EditableMovement; close: () => void };
 }) {
   const item = edit?.item;
+  const [bill, setBill] = useState<Bill | null>(settle?.bill ?? null);
   const [kind, setKind] = useState(initialKind);
   const income = kind === 'receita';
   const accounts = useOptions('accounts');
@@ -122,32 +132,55 @@ export function EntryForm({
   const available = categories.legacy
     ? categories.options
     : optionsFor(categories.options, kind);
-  const [description, setDescription] = useState(item?.description ?? '');
+  const [description, setDescription] = useState(
+    item?.description ?? bill?.name ?? '',
+  );
   const [value, setValue] = useState(() =>
     item
       ? String(Math.abs(item.amount_cents))
           .padStart(3, '0')
           .replace(/(..)$/, ',$1')
-      : '',
+      : bill
+        ? billValue(bill)
+        : '',
   );
   const [date, setDate] = useState(() =>
     displayDate(item?.occurred_on ?? today()),
   );
-  const [account, setAccount] = useState(item?.account_id ?? '');
-  const [category, setCategory] = useState(item?.category_id ?? '');
+  const [account, setAccount] = useState(
+    item?.account_id ?? bill?.account_id ?? '',
+  );
+  const [category, setCategory] = useState(
+    item?.category_id ?? bill?.category_id ?? '',
+  );
   const [payment, setPayment] = useState<Payment | ''>(
-    item?.payment_method ?? '',
+    item?.payment_method ?? bill?.payment_method ?? '',
   );
   const [responsible, setResponsible] = useState(item?.responsible ?? '');
   const [notes, setNotes] = useState(item?.notes ?? '');
+  const credit = !edit && !income && payment === 'credito';
+  const {
+    cards,
+    status: cardStatus,
+    reload: reloadCards,
+  } = useCardLimits(credit);
+  const [cardId, setCardId] = useState(bill?.card_id ?? '');
+  const [parts, setParts] = useState('1');
+  const card = cards.find((c) => c.id === cardId);
+  const count = /^\d{1,3}$/.test(parts) ? Number(parts) : 0;
+  const total = parseCents(value);
+  const iso = dueDates(date, 1)[0];
+  const rows =
+    credit && card && total && iso ? schedule(card, iso, total, count) : [];
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState<number | null>(null);
   const waiting =
     busy ||
-    accounts.loading ||
+    (credit
+      ? cardStatus !== 'ready' || !cards.length
+      : accounts.loading || accounts.failed) ||
     categories.loading ||
-    accounts.failed ||
     categories.failed;
 
   async function save() {
@@ -160,11 +193,49 @@ export function EntryForm({
       setCategory('');
       return setError('A categoria mudou. Confira a seleção antes de salvar.');
     }
+    if (credit) {
+      const { record, error: issue } = preparePurchase({
+        card,
+        description,
+        total,
+        date: iso,
+        count,
+        category,
+        person: responsible,
+        notes,
+      });
+      if (!record) return setError(issue);
+      setBusy(true);
+      setError('');
+      try {
+        const { error } = await supabase
+          .from('card_purchases')
+          .insert({ ...record, ...(bill ? { bill_id: bill.id } : {}) });
+        if (bill && billError(error)) return setError(billError(error));
+        if (error?.code === '23514' || error?.code === '23503') {
+          reloadCards();
+          categories.reload();
+          return setError(
+            'O cartão ou a categoria mudou. Confira os dados e os vencimentos.',
+          );
+        }
+        if (error) throw error;
+        if (settle) return settle.done();
+        setSaved(-record.total_cents);
+      } catch {
+        setError(
+          'Não foi possível confirmar a compra. Confira o histórico antes de tentar novamente.',
+        );
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     const { record, error: issue } = prepareEntry({
       kind,
       description,
-      cents: parseCents(value),
-      date: dueDates(date, 1)[0],
+      cents: total,
+      date: iso,
       account: accounts.options.find((item) => item.id === account)?.id ?? '',
       category,
       payment,
@@ -182,7 +253,10 @@ export function EntryForm({
             .eq('id', item.id)
             .select('id')
             .single()
-        : await supabase.from('transactions').insert(record);
+        : await supabase
+            .from('transactions')
+            .insert({ ...record, ...(bill ? { bill_id: bill.id } : {}) });
+      if (billError(error)) return setError(billError(error));
       if (error?.code === 'PGRST116')
         return setError(
           'Movimentação indisponível. Volte à lista e confira os dados.',
@@ -194,6 +268,7 @@ export function EntryForm({
       }
       if (error) throw error;
       if (edit) return edit.close();
+      if (settle) return settle.done();
       setSaved(record.amount_cents);
     } catch {
       setError(
@@ -210,6 +285,11 @@ export function EntryForm({
         <Text style={s.hint}>
           {description.trim()} · {date}
         </Text>
+        {bill && (
+          <Text style={s.hint}>
+            Baixa registrada em {bill.name} · {displayDate(bill.due_on)}
+          </Text>
+        )}
         <Text style={[s.value, { color: income ? '#72DEBC' : '#FFADA9' }]}>
           {formatCents(saved)}
         </Text>
@@ -220,10 +300,13 @@ export function EntryForm({
           accessibilityRole="button"
           onPress={() => {
             setSaved(null);
+            setBill(null);
             setDescription('');
             setValue('');
             setDate(displayDate(today()));
             setAccount('');
+            setCardId('');
+            setParts('1');
             setCategory('');
             setPayment('');
             setResponsible('');
@@ -243,10 +326,34 @@ export function EntryForm({
   return (
     <Screen
       title={
-        edit ? 'Editar movimentação' : income ? 'Nova receita' : 'Nova despesa'
+        settle
+          ? 'Confirmar baixa'
+          : edit
+            ? 'Editar movimentação'
+            : income
+              ? 'Nova receita'
+              : 'Nova despesa'
       }
     >
       <View style={s.form}>
+        {!edit && !income && (
+          <BillPicker
+            bill={bill}
+            locked={!!settle}
+            disabled={busy}
+            choose={(next) => {
+              setBill(next);
+              setError('');
+              if (!next) return;
+              if (!description.trim()) setDescription(next.name);
+              if (!value.trim()) setValue(billValue(next));
+              if (!category) setCategory(next.category_id ?? '');
+              if (!payment) setPayment(next.payment_method ?? '');
+              if (!account) setAccount(next.account_id ?? '');
+              if (!cardId) setCardId(next.card_id ?? '');
+            }}
+          />
+        )}
         {edit && (
           <Choices
             label="Tipo"
@@ -266,6 +373,12 @@ export function EntryForm({
               )
                 setCategory('');
               setKind(next);
+              if (
+                next === 'despesa' &&
+                payment === 'credito' &&
+                item?.payment_method !== 'credito'
+              )
+                setPayment('');
               setError('');
             }}
           />
@@ -281,7 +394,9 @@ export function EntryForm({
         />
         <View style={s.row}>
           <View style={s.half}>
-            <Text style={s.label}>Valor (R$)</Text>
+            <Text style={s.label}>
+              {credit ? 'Valor total (R$)' : 'Valor (R$)'}
+            </Text>
             <TextInput
               {...field}
               accessibilityLabel="Valor"
@@ -313,14 +428,87 @@ export function EntryForm({
             />
           </View>
         </View>
-        <Selector
-          label="Conta bancária"
-          href="/contas-bancarias"
-          list={accounts}
-          selected={account}
-          choose={setAccount}
+        <Text style={s.label}>
+          {income ? 'Forma de recebimento' : 'Forma de pagamento'}
+        </Text>
+        <Choices
+          label="Forma de pagamento"
+          items={
+            edit && !income && item?.payment_method !== 'credito'
+              ? paymentOptions.filter((p) => p.id !== 'credito')
+              : paymentOptions
+          }
+          selected={payment}
+          choose={(id) => {
+            setPayment(id as Payment);
+            setError('');
+          }}
           disabled={busy}
         />
+        {edit && !income && payment === 'credito' && (
+          <Text style={s.hint}>
+            Este lançamento bancário antigo permanece vinculado à conta. A
+            edição não cria uma compra no cartão.
+          </Text>
+        )}
+        {credit ? (
+          <>
+            <Text style={s.label}>Cartão de crédito</Text>
+            {cardStatus === 'loading' ? (
+              <Text style={s.hint}>Carregando cartões…</Text>
+            ) : cardStatus === 'failed' ? (
+              <Pressable accessibilityRole="button" onPress={reloadCards}>
+                <Text style={s.link}>
+                  Falha ao carregar cartões. Tentar novamente
+                </Text>
+              </Pressable>
+            ) : cards.length ? (
+              <Choices
+                label="Cartão de crédito"
+                items={cards}
+                selected={cardId}
+                choose={setCardId}
+                disabled={busy}
+              />
+            ) : (
+              <Text style={s.hint}>
+                Cadastre ou reative um cartão para continuar.
+              </Text>
+            )}
+            {!busy && (
+              <Link href="/cartoes" style={s.link}>
+                Gerenciar cartões
+              </Link>
+            )}
+            <Text style={s.label}>Número de parcelas (1 para à vista)</Text>
+            <TextInput
+              {...field}
+              accessibilityLabel="Número de parcelas"
+              keyboardType="number-pad"
+              maxLength={3}
+              selectTextOnFocus
+              value={parts}
+              onChangeText={setParts}
+            />
+            <Text style={s.hint}>
+              No dia do fechamento, a compra entra na próxima fatura. O saldo
+              bancário não muda agora.
+            </Text>
+            {card && cardStatus === 'ready' && (
+              <LimitPreview card={card} amount={total} />
+            )}
+            {!!rows.length && <Schedule rows={rows} />}
+          </>
+        ) : (
+          <Selector
+            label="Conta bancária"
+            href="/contas-bancarias"
+            list={accounts}
+            selected={account}
+            choose={setAccount}
+            disabled={busy}
+          />
+        )}
         <Selector
           label={
             income && !categories.legacy ? 'Origem (opcional)' : 'Categoria'
@@ -334,21 +522,6 @@ export function EntryForm({
         {categories.legacy && (
           <Text style={s.hint}>
             Tipos de categoria pendentes de atualização no Supabase.
-          </Text>
-        )}
-        <Text style={s.label}>
-          {income ? 'Forma de recebimento' : 'Forma de pagamento'}
-        </Text>
-        <Choices
-          label="Forma de pagamento"
-          items={paymentOptions}
-          selected={payment}
-          choose={(id) => setPayment(id as Payment)}
-          disabled={busy}
-        />
-        {payment === 'credito' && (
-          <Text style={s.hint}>
-            O registro no crédito ainda não gera parcelas nem faturas.
           </Text>
         )}
         <Text style={s.label}>Responsável (opcional)</Text>
@@ -381,14 +554,24 @@ export function EntryForm({
           onPress={save}
         >
           <Text style={s.button}>
-            {busy ? 'Salvando…' : edit ? 'Salvar alterações' : 'Salvar ' + kind}
+            {busy
+              ? 'Salvando…'
+              : edit
+                ? 'Salvar alterações'
+                : bill
+                  ? credit
+                    ? 'Confirmar cobrança no cartão'
+                    : 'Confirmar pagamento'
+                  : credit
+                    ? 'Registrar compra'
+                    : 'Salvar ' + kind}
           </Text>
         </Pressable>
-        {edit ? (
+        {edit || settle ? (
           <Pressable
             accessibilityRole="button"
             disabled={busy}
-            onPress={edit.close}
+            onPress={edit?.close ?? settle?.close}
           >
             <Text style={s.link}>Cancelar</Text>
           </Pressable>

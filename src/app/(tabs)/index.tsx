@@ -1,5 +1,7 @@
-import { Link, router } from 'expo-router';
-import { useState } from 'react';
+import { Link, router, useFocusEffect } from 'expo-router';
+import { useState, useCallback } from 'react';
+import { supabase } from '../../services/supabase';
+import { formatCents } from '../../utils/money';
 import { useAuth } from '../../features/auth/Auth';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Screen, theme } from '../../components/Screen';
@@ -14,6 +16,24 @@ import {
 export default function Dashboard() {
   const { signOut, preview } = useAuth();
   const [failed, setFailed] = useState(false);
+  const [balance, setBalance] = useState<number | null>();
+  useFocusEffect(
+    useCallback(() => {
+      if (preview || !supabase) return;
+      const ctrl = new AbortController();
+      supabase
+        .from('account_balances')
+        .select('balance_cents')
+        .abortSignal(ctrl.signal)
+        .then(({ data, error }) => {
+          if (!ctrl.signal.aborted)
+            setBalance(
+              error ? null : data.reduce((sum, a) => sum + a.balance_cents, 0),
+            );
+        });
+      return () => ctrl.abort();
+    }, [preview]),
+  );
   return (
     <Screen>
       <View style={styles.header}>
@@ -39,7 +59,7 @@ export default function Dashboard() {
       )}
       {!preview && (
         <Text style={styles.greeting}>
-          O resumo e o gráfico são exemplos. As últimas movimentações são suas.
+          O gráfico de categorias é um exemplo.
         </Text>
       )}
 
@@ -47,22 +67,36 @@ export default function Dashboard() {
         <Text style={styles.balanceLabel}>Saldo total disponível</Text>
 
         <Text style={styles.balanceValue}>
-          {formatCurrency(totalIncome - totalExpenses)}
+          {preview
+            ? formatCurrency(totalIncome - totalExpenses)
+            : balance === undefined
+              ? 'Carregando…'
+              : balance === null
+                ? 'Indisponível'
+                : formatCents(balance)}
         </Text>
 
         <View style={styles.balanceDivider} />
 
-        <View style={styles.balanceDetails}>
-          <View>
-            <Text style={styles.detailLabel}>↑ Receitas</Text>
-            <Text style={styles.income}>{formatCurrency(totalIncome)}</Text>
-          </View>
+        {!preview ? (
+          <Link href="/contas-bancarias" style={styles.seeAll}>
+            Ver saldos por conta
+          </Link>
+        ) : (
+          <View style={styles.balanceDetails}>
+            <View>
+              <Text style={styles.detailLabel}>↑ Receitas</Text>
+              <Text style={styles.income}>{formatCurrency(totalIncome)}</Text>
+            </View>
 
-          <View>
-            <Text style={styles.detailLabel}>↓ Despesas</Text>
-            <Text style={styles.expense}>{formatCurrency(totalExpenses)}</Text>
+            <View>
+              <Text style={styles.detailLabel}>↓ Despesas</Text>
+              <Text style={styles.expense}>
+                {formatCurrency(totalExpenses)}
+              </Text>
+            </View>
           </View>
-        </View>
+        )}
       </View>
 
       <View style={styles.sectionHeader}>

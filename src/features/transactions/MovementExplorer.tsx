@@ -392,7 +392,7 @@ export function MovementExplorer() {
                 ? displayDate(interval.from) + ' a ' + displayDate(interval.to)
                 : 'Todo o período'}
             </Text>
-            <Text style={s.heading}>Saldo do período</Text>
+            <Text style={s.heading}>Resultado do período</Text>
             <Text style={[s.balance, result.balance < 0 && s.error]}>
               {formatCents(result.balance)}
             </Text>
@@ -410,6 +410,12 @@ export function MovementExplorer() {
                 </Text>
               </View>
             </View>
+            {result.matches.some((row) => row.account_id === null) && (
+              <Text style={s.text}>
+                Inclui o valor total das compras no crédito na data da compra. O
+                saldo bancário só muda com o pagamento.
+              </Text>
+            )}
           </View>
           <View style={s.row}>
             <Text style={s.heading}>

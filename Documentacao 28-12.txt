@@ -1,8 +1,8 @@
 # CF APP 2.0 — Documento Geral do Projeto
 
-**Versão do documento:** 1.10
+**Versão do documento:** 1.16
 **Data de atualização:** 30/12/2026
-**Status:** Fase 4 em andamento. Cadastro, edição, arquivamento, reativação e exclusão de cartões.
+**Status:** Fase 4 em andamento. Gerenciamento de faturas e registro de pagamentos parciais ou integrais.
 
 ---
 
@@ -179,7 +179,7 @@ Use Todas, Receitas ou Despesas para selecionar o tipo. Os períodos rápidos s�
 
 A busca por descrição ignora acentos e diferenças entre maiúsculas e minúsculas. Em Mais filtros, combine categoria (inclusive Sem categoria), conta bancária, forma de pagamento e valores mínimo e máximo. Os valores são positivos, inclusive para despesas. A ordem inicial é Mais recentes. Também é possível escolher Mais antigas, Maior valor ou Menor valor. A ordenação por valor considera a quantia sem sinal.
 
-O resumo soma receitas e despesas de todos os resultados filtrados, em centavos, antes de dividir a lista em páginas de 25. O saldo do período é a soma das entradas menos a soma das saídas filtradas. Não inclui saldos iniciais nem compromissos sem lançamento. Ao selecionar só despesas, o saldo fica negativo. Limpar restaura todos os tipos, todo o período e a ordem inicial.
+O resumo soma receitas e despesas de todos os resultados filtrados, em centavos, antes de dividir a lista em páginas de 25. O resultado do período é a soma das receitas menos as despesas, incluindo as compras no crédito pelo valor total na data da compra. Não inclui saldos iniciais nem compromissos sem lançamento. Limpar restaura todos os tipos, todo o período e a ordem inicial.
 
 Também será possível exportar os resultados filtrados mantendo o formato de relatório utilizado no sistema antigo.
 
@@ -494,13 +494,25 @@ Em Início → Contas bancárias → Nova conta, informe instituição, apelido 
 
 A migração 20261229000200_accounts.sql foi aplicada no projeto cf-app-2-0 pelo SQL Editor. Ela adiciona bank_name e account_type à tabela accounts. A leitura foi testada na sessão web e uma escrita temporária foi revertida no banco. O fluxo completo de inclusão, soma e recarga foi testado com serviço local simulado. Para testar os valores, execute node tests/accounts.mjs. Para as restrições e o isolamento, execute node supabase/tests/isolation.mjs.
 
-Em Início → Minhas contas (/contas), cadastre luz, gás, internet e parcelas. A migração 20261229000300_bills.sql criou a tabela bills no Supabase, com RLS por usuário. Cada vencimento é independente. Informe o valor por cobrança e de 1 a 120 meses. Meses curtos usam o último dia disponível. A lista mostra o total em aberto do mês selecionado. Marcar como paga ou desfazer altera apenas paid_on, sem movimentar saldos bancários nem gerar despesas. Testes de datas em node tests/bills.mjs.
+Em Início → Minhas contas (/contas), cadastre luz, gás, internet e parcelas. A migração 20261229000300_bills.sql criou a tabela bills no Supabase, com RLS por usuário. A lista mostra o total em aberto no mês selecionado. A seção de integração abaixo descreve as recorrências e as baixas vinculadas. Testes de datas em node tests/bills.mjs.
 
 A migração 20261229000400_category_types.sql habilita os tipos de categoria e as receitas sem categoria. Em projetos que já receberam as três primeiras migrações, execute somente esse arquivo, uma vez, no SQL Editor. A alteração foi validada localmente. Até a atualização do banco, o app mantém o cadastro anterior e indica a pendência. Categorias personalizadas existentes permanecem disponíveis para ambos os tipos. As cinco categorias originais passam a Despesa, salvo quando já usadas em receitas. As novas origens são adicionadas sem duplicar nomes existentes.
 
 Em Início → Acesso rápido → Categorias, o usuário pode criar, editar o tipo, renomear e excluir categorias. Os atalhos Nova receita e Nova despesa também permitem gerenciar a mesma lista. O app rejeita nomes vazios e repetidos, ignorando diferenças de caixa e espaços extras. A exclusão exige confirmação e o banco protege categorias usadas em movimentações. A tela /categorias utiliza a tabela categories existente, com RLS. Para validar nomes, execute node tests/categories.mjs.
 
-Em Início → Acesso rápido ou na aba Movimentos, selecione Receita ou Despesa. Informe descrição, valor positivo, data, conta bancária e forma de pagamento ou recebimento. Selecione uma categoria na despesa. Na receita, a origem é opcional após a migração de tipos. Responsável e observações são opcionais. O tipo define o sinal em centavos. O cadastro não liquida contas a pagar nem gera faturas. A conta e a categoria podem ser cadastradas pelos links do formulário. Ao voltar, selecione a opção criada.
+Em Início → Acesso rápido ou na aba Movimentos, selecione Receita ou Despesa. Informe descrição, valor positivo, data e forma de pagamento ou recebimento. Escolha uma conta bancária ou, em despesas no crédito, o cartão. Selecione uma categoria na despesa. Na receita, a origem é opcional. Responsável e observações são opcionais.
+
+### Integração entre Contas, Movimentos e Cartões
+
+Execute supabase/migrations/20261230182110_link_bills.sql após a migração de pagamento de faturas. Em Minhas contas, escolha a categoria e a forma de pagamento prevista. Cada vencimento antigo permanece independente e as baixas anteriores não geram despesas retroativas.
+
+- Única gera um vencimento.
+- Mensal fixa repete o valor previsto. Mensal variável usa uma estimativa e permite informar o valor real na baixa. O próximo vencimento é gerado na baixa ou ao consultar o mês. Dias inexistentes usam o último dia do mês e retomam o dia original quando possível.
+- Prazo determinado gera de 1 a 120 vencimentos, contando o primeiro.
+
+Dar baixa ou Confirmar cobrança abre o formulário preenchido. Confira data, valor, categoria e conta ou cartão. Para uma mensalidade no crédito, use uma parcela por cobrança. A compra consome limite e entra na fatura. O pagamento via Pix ou débito movimenta a conta bancária. Não registre a mesma despesa novamente.
+
+No caminho inverso, use Vincular a uma conta pendente em Nova despesa ou Nova compra. Escolha o mês e o vencimento. Os campos já preenchidos são preservados. A confirmação salva o lançamento e a baixa juntos. Alterar valor ou data atualiza a baixa. Desfazer a baixa exige confirmar a exclusão do lançamento e reabre o vencimento. Compras com pagamento de fatura permanecem protegidas.
 
 A aba Movimentos lista os lançamentos por data, em páginas de 25. Toque em um lançamento para consultar os detalhes. Testes locais em node tests/transactions.mjs e node supabase/tests/isolation.mjs. Falta validar o fluxo na sessão real.
 
@@ -524,14 +536,46 @@ O cadastro guarda o limite em centavos. A lista mostra o limite total contratado
 
 Execute supabase/migrations/20261230000200_manage_credit_cards.sql após a migração de cadastro. Cartões existentes começam ativos. Editar permite alterar os cinco campos. Arquivar preserva os dados e o nome reservado. Em Arquivados, use Reativar para devolver o cartão à lista de ativos. A exclusão é definitiva e pede confirmação.
 
-Ao criar compras e faturas, vincule (user_id, card_id) a credit_cards(user_id, id) com ON DELETE RESTRICT para impedir exclusão com histórico. O app trata a recusa do banco e orienta o arquivamento. As faturas fechadas deverão guardar suas próprias datas, sem recalculá-las quando o cartão mudar.
+Compras vinculadas impedem a exclusão do cartão. Use Arquivar para conservar o histórico. Faturas futuras também deverão impedir a exclusão do cartão vinculado.
+
+### Compras no cartão
+
+Execute supabase/migrations/20261230000300_card_purchases.sql depois das migrações de cartões. Em Cartões → Nova compra, informe descrição, valor total, data, quantidade de parcelas e categoria de despesa. Uma parcela representa compra à vista no crédito. Deixe o responsável em branco para compra própria. Confira os vencimentos antes de registrar. Histórico de compras também está disponível nos cartões arquivados.
+
+Cada compra guarda as regras do cartão na data do registro. A visão card_installments calcula de 1 a 120 parcelas mensais de pelo menos um centavo. Os centavos restantes são distribuídos nas primeiras parcelas. Compras no fechamento ou depois dele passam para o ciclo seguinte. Se o dia de vencimento for menor ou igual ao dia de fechamento, o vencimento cai no mês seguinte ao fechamento. Dias inexistentes usam o último dia do mês.
+
+### Crédito em Nova despesa e Movimentos
+
+Após a migração de compras, execute supabase/migrations/20261230000400_credit_movements.sql. Em Nova despesa, selecione Crédito. A conta bancária dá lugar aos cartões ativos e à quantidade de parcelas. Trocar o meio de pagamento preserva o rascunho. Os dois caminhos de cadastro gravam em card_purchases.
+
+A visão movement_history reúne lançamentos bancários e compras, inclusive as já cadastradas. Cada compra aparece uma única vez em Movimentos e pode aparecer nos recentes do Início. O filtro Crédito inclui as compras. Filtrar uma conta bancária exclui as compras sem conta. Lançamentos bancários antigos marcados como crédito permanecem como foram registrados.
+
+### Edição e exclusão de compras
+
+A migração 20261230143123_manage_card_purchases.sql permite editar e excluir as próprias compras. Acesse Histórico de compras no cartão ou toque na compra em Movimentos ou nos recentes do Início. Confira as parcelas antes de salvar. No mesmo cartão, inclusive arquivado, a compra conserva os dias de fechamento e vencimento originais. Ao transferir para outro cartão ativo, passa a usar o calendário dele.
+
+A exclusão exige confirmação e remove a compra inteira, incluindo todas as parcelas. Se outra sessão tiver alterado a compra, volte ao histórico e abra a versão atual antes de continuar.
+
+### Limites e faturas
+
+A migração 20261230143816_card_limits.sql calcula o limite utilizado pela soma das parcelas em aberto de todos os ciclos. Compras parceladas e compras para terceiros consomem o total imediatamente. Editar, excluir ou trocar o cartão recalcula os valores. A prévia mostra o disponível após salvar e permite ultrapassar o limite com aviso.
+
+O calendário usa o horário de São Paulo. A fatura atual é a do primeiro fechamento depois de hoje. A próxima usa o fechamento seguinte. As faturas fechadas ainda em aberto e os demais ciclos aparecem separadamente. Uma mudança no calendário do cartão preserva as datas anteriores das compras.
+
+A visão card_invoice_balances agrupa por cartão, fechamento e vencimento. Pagamentos efetivados em invoice_payments liberam limite até o valor da respectiva fatura, inclusive em partes.
+
+### Registro de pagamentos
+
+A migração 20261230144959_pay_invoices.sql adiciona a conta, a data e o saldo esperado ao registro de pagamento. Em Cartões → Ver e pagar faturas, consulte as abas Em aberto e Pagas, inclusive nos cartões arquivados. Cada fatura detalha as compras, parcelas, totais e pagamentos anteriores por conta.
+
+Para registrar um pagamento já realizado, abra a fatura, escolha a conta e a data até hoje e confirme o valor total ou parcial. É possível antecipar pagamentos. O app permite saldo bancário negativo e avisa na prévia. A confirmação não envia dinheiro ao banco. Não há estorno nesta etapa. Novas compras no mesmo ciclo podem reabrir uma fatura quitada.
+
+O banco confere o valor pendente e rejeita valores excedentes e confirmações com saldo desatualizado. Uma compra com parcela em fatura que recebeu pagamento fica protegida contra exclusão ou alteração de cartão, valor, data e parcelamento.
+
+Início e Contas bancárias usam account_balances. O saldo atual soma o saldo inicial e as movimentações bancárias até hoje e desconta pagamentos de fatura. A compra já aparece em Movimentos, então o pagamento não gera uma segunda despesa.
 
 ### Próximas entregas
 
-- Registro de compras.
-- Parcelamento.
-- Distribuição nas faturas.
-- Pagamento de faturas.
 - Controle de compras de terceiros.
 - Controle de reembolsos.
 

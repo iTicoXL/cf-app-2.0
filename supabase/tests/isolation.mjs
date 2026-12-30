@@ -2,6 +2,12 @@
 import { PGlite } from '../../.expo/db-test/node_modules/@electric-sql/pglite/dist/index.js';
 import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
+import { preparePurchase } from '../../src/features/cards/purchase.ts';
+import {
+  filterEntries,
+  initialFilters,
+} from '../../src/features/transactions/filters.ts';
+import { schedule } from '../../src/features/cards/installments.ts';
 
 const db = new PGlite();
 const a = '00000000-0000-4000-8000-000000000001';
@@ -343,5 +349,473 @@ for (const table of ['test_purchases', 'test_invoices']) {
   await db.exec('drop table ' + table + '; set role authenticated');
 }
 assert.deepEqual((await deleteCard()).rows, [{ id: owned.id }]);
+await db.exec('reset role');
+await db.exec(
+  await readFile(
+    new URL('../migrations/20261230000300_card_purchases.sql', import.meta.url),
+    'utf8',
+  ),
+);
+await db.exec('set role anon');
+await assert.rejects(db.query('select * from card_installments'), {
+  code: '42501',
+});
+await db.exec('reset role; set role authenticated');
+await addCard('Compras');
+const cardId = (
+  await db.query("select id from credit_cards where name='Compras'")
+).rows[0].id;
+const buy = (date, total, count, category = categoryB, closing = 31, due = 5) =>
+  db.query(
+    "insert into card_purchases(card_id,category_id,description,purchased_on,total_cents,installments,closing_day,due_day) values ($1,$2,'Teste',$3,$4,$5,$6,$7) returning id",
+    [cardId, category, date, total, count, closing, due],
+  );
+const ledger = async (id) =>
+  (
+    await db.query(
+      'select installment_no,amount_cents::bigint,closes_on::text,due_on::text from card_installments where purchase_id=$1 order by installment_no',
+      [id],
+    )
+  ).rows.map((r) => ({ ...r, amount_cents: Number(r.amount_cents) }));
+const before = (await db.query('select count(*) from transactions')).rows;
+const first = (await buy('2027-12-31', 10000, 3)).rows[0].id;
+const rows = await ledger(first);
+assert.deepEqual(
+  rows.map((r) => r.amount_cents),
+  [3334, 3333, 3333],
+);
+assert.deepEqual(
+  rows.map((r) => r.closes_on),
+  ['2028-01-31', '2028-02-29', '2028-03-31'],
+);
+assert.equal(rows[0].due_on, '2028-02-05');
+assert.deepEqual(
+  rows,
+  schedule({ closing_day: 31, due_day: 5 }, '2027-12-31', 10000, 3),
+);
+await assert.rejects(buy('2028-01-01', 1, 2), { code: '23514' });
+await assert.rejects(buy('2028-01-01', 1, 1, salary), { code: '23514' });
+await assert.rejects(buy('2028-01-01', 1, 1, categoryA), { code: '23514' });
+await assert.rejects(
+  db.query('delete from credit_cards where id=$1', [cardId]),
+  { code: '23001' },
+);
+await db.exec('update credit_cards set archived=true');
+await assert.rejects(buy('2028-01-01', 1, 1), { code: '23514' });
+await db.exec(
+  'update credit_cards set archived=false, closing_day=20,due_day=28',
+);
+await assert.rejects(buy('2028-01-01', 1, 1), { code: '23514' });
+assert.deepEqual(await ledger(first), rows);
+for (const [date, count] of [
+  ['2028-02-19', 1],
+  ['2028-02-20', 120],
+  ['2028-02-21', 7],
+]) {
+  const id = (await buy(date, 5001, count, categoryB, 20, 28)).rows[0].id;
+  const parts = await ledger(id);
+  assert.equal(parts[0].due_on, count === 1 ? '2028-02-28' : '2028-03-28');
+  assert.deepEqual(
+    parts,
+    schedule({ closing_day: 20, due_day: 28 }, date, 5001, count),
+  );
+  assert.equal(
+    parts.reduce((sum, p) => sum + p.amount_cents, 0),
+    5001,
+  );
+}
+assert.deepEqual(
+  (await db.query('select count(*) from transactions')).rows,
+  before,
+);
+await db.exec(`set request.jwt.claim.sub = '${a}'`);
+assert.deepEqual((await db.query('select * from card_purchases')).rows, []);
+assert.deepEqual(await ledger(first), []);
+await assert.rejects(buy('2028-01-01', 1, 1, categoryA, 20, 28), {
+  code: '23514',
+});
+await db.exec('reset role');
+await db.exec(
+  await readFile(
+    new URL(
+      '../migrations/20261230000400_credit_movements.sql',
+      import.meta.url,
+    ),
+    'utf8',
+  ),
+);
+await db.exec('set role anon');
+await assert.rejects(db.query('select * from movement_history'), {
+  code: '42501',
+});
+await db.exec('reset role;set role authenticated');
+assert.deepEqual(
+  (
+    await db.query(
+      'select * from movement_history where installments is not null',
+    )
+  ).rows,
+  [],
+);
+await db.exec(`set request.jwt.claim.sub = '${b}'`);
+const historyCredit = await db.query(
+  'select * from movement_history where id=$1',
+  ['card-' + first],
+);
+assert.equal(historyCredit.rows.length, 1);
+assert.equal(Number(historyCredit.rows[0].amount_cents), -10000);
+assert.equal(historyCredit.rows[0].installments, 3);
+const draft = {
+  card: (await db.query('select * from credit_cards where id=$1', [cardId]))
+    .rows[0],
+  description: ' Livros ',
+  total: 12500,
+  date: '2028-04-10',
+  count: 3,
+  category: categoryB,
+  person: 'Ana',
+  notes: 'Presente',
+};
+assert.ok(preparePurchase({ ...draft, card: undefined }).error);
+assert.ok(preparePurchase({ ...draft, count: 121 }).error);
+const { record } = preparePurchase(draft);
+await db.query(
+  `insert into card_purchases (${Object.keys(record).join(',')}) values (${Object.keys(
+    record,
+  )
+    .map((_, i) => '$' + (i + 1))
+    .join(',')})`,
+  Object.values(record),
+);
+const combined = (
+  await db.query('select *, occurred_on::text as day from movement_history')
+).rows.map((row) => ({
+  ...row,
+  occurred_on: row.day,
+  amount_cents: Number(row.amount_cents),
+}));
+const period = { from: '2028-04-01', to: '2028-04-30' };
+const creditFilters = {
+  ...initialFilters,
+  type: 'expense',
+  method: 'credito',
+  category: categoryB,
+  search: 'livros',
+};
+const creditResult = filterEntries(combined, creditFilters, period);
+assert.equal(creditResult.matches.length, 1);
+assert.equal(creditResult.expenses, 12500);
+assert.equal(creditResult.matches[0].notes, 'Presente');
+assert.equal(creditResult.matches[0].responsible, 'Ana');
+assert.equal(creditResult.matches[0].card_name, 'Compras');
+assert.equal(
+  filterEntries(combined, { ...creditFilters, account: accountB }, period)
+    .expenses,
+  0,
+);
+assert.equal(combined.length, Number(before[0].count) + 5);
+assert.deepEqual(
+  (await db.query('select count(*) from transactions')).rows,
+  before,
+);
+await db.exec('reset role');
+await db.exec(
+  await readFile(
+    new URL(
+      '../migrations/20261230143123_manage_card_purchases.sql',
+      import.meta.url,
+    ),
+    'utf8',
+  ),
+);
+await db.exec(`set role authenticated; set request.jwt.claim.sub = '${a}'`);
+const updatePurchase = () =>
+  db.query(
+    "update card_purchases set description='Alterada', installments=2, total_cents=999, purchased_on='2028-01-01',notes='ok' where id=$1 and revision=1 returning id",
+    [first],
+  );
+const removePurchase = (rev) =>
+  db.query(
+    'delete from card_purchases where id=$1 and revision=$2 returning id',
+    [first, rev],
+  );
+assert.deepEqual((await updatePurchase()).rows, []);
+assert.deepEqual((await removePurchase(1)).rows, []);
+await db.exec(`set request.jwt.claim.sub = '${b}'`);
+assert.deepEqual((await updatePurchase()).rows, [{ id: first }]);
+assert.deepEqual((await updatePurchase()).rows, []);
+assert.deepEqual((await removePurchase(1)).rows, []);
+assert.deepEqual(
+  await ledger(first),
+  schedule({ closing_day: 31, due_day: 5 }, '2028-01-01', 999, 2),
+);
+const movementForPurchase = () =>
+  db.query(
+    'select description,notes,amount_cents::int from movement_history where id=$1',
+    ['card-' + first],
+  );
+assert.deepEqual((await movementForPurchase()).rows, [
+  { description: 'Alterada', notes: 'ok', amount_cents: -999 },
+]);
+await assert.rejects(
+  db.query('update card_purchases set category_id=$1 where id=$2', [
+    salary,
+    first,
+  ]),
+  { code: '23514' },
+);
+await assert.rejects(db.query('update card_purchases set user_id=$1', [a]), {
+  code: '42501',
+});
+await addCard('Destino', 100000, 15, 25);
+const moveCard = () =>
+  db.query(
+    "update card_purchases set card_id=(select id from credit_cards where name='Destino'),closing_day=15,due_day=25 where id=$1",
+    [first],
+  );
+await db.exec("update credit_cards set archived=true where name='Destino'");
+await assert.rejects(moveCard(), { code: '23514' });
+await db.exec("update credit_cards set archived=false where name='Destino'");
+await moveCard();
+assert.deepEqual(
+  await ledger(first),
+  schedule({ closing_day: 15, due_day: 25 }, '2028-01-01', 999, 2),
+);
+assert.deepEqual((await removePurchase(3)).rows, [{ id: first }]);
+assert.deepEqual(await ledger(first), []);
+assert.deepEqual((await movementForPurchase()).rows, []);
+assert.deepEqual(
+  (await db.query('select count(*) from transactions')).rows,
+  before,
+);
+await db.exec('reset role');
+await db.exec(
+  await readFile(
+    new URL('../migrations/20261230143816_card_limits.sql', import.meta.url),
+    'utf8',
+  ),
+);
+await db.exec('set role anon');
+await assert.rejects(db.query('select * from card_limits'), { code: '42501' });
+await db.exec('reset role;set role authenticated');
+const limits = async () =>
+  (
+    await db.query(
+      "select used_cents::int,available_cents::int,current_cents::int,next_cents::int from card_limits where name='Destino'",
+    )
+  ).rows[0];
+assert.equal((await limits()).used_cents, 0);
+const charge = async (total, count) =>
+  (
+    await db.query(
+      "insert into card_purchases(card_id,category_id,description,responsible,purchased_on,total_cents,installments,closing_day,due_day) select id,$1,'Viagem','Ana',(now() at time zone 'America/Sao_Paulo')::date,$2,$3,15,25 from credit_cards where name='Destino' returning id",
+      [categoryB, total, count],
+    )
+  ).rows[0].id;
+const trip = await charge(120000, 12);
+assert.deepEqual(await limits(), {
+  used_cents: 120000,
+  available_cents: -20000,
+  current_cents: 10000,
+  next_cents: 10000,
+});
+await db.query('update card_purchases set total_cents=96000 where id=$1', [
+  trip,
+]);
+assert.equal((await limits()).available_cents, 4000);
+const temporary = await charge(3000, 1);
+assert.equal((await limits()).available_cents, 1000);
+await db.query(
+  'update card_purchases set card_id=$1,closing_day=20,due_day=28 where id=$2',
+  [cardId, temporary],
+);
+assert.equal((await limits()).available_cents, 4000);
+await db.query(
+  "update card_purchases set card_id=(select id from credit_cards where name='Destino'),closing_day=15,due_day=25 where id=$1",
+  [temporary],
+);
+assert.equal((await limits()).available_cents, 1000);
+await db.query('delete from card_purchases where id=$1', [temporary]);
+assert.equal((await limits()).available_cents, 4000);
+await charge(2000, 1);
+const pay = (amount) =>
+  db.query(
+    'insert into invoice_payments(user_id,card_id,closes_on,due_on,amount_cents) select user_id,card_id,closes_on,due_on,$2 from card_installments where purchase_id=$1 and installment_no=1',
+    [trip, amount],
+  );
+await assert.rejects(pay(100), { code: '42501' });
+await db.exec('reset role');
+await pay(3000);
+await db.exec('set role authenticated');
+assert.deepEqual(await limits(), {
+  used_cents: 95000,
+  available_cents: 5000,
+  current_cents: 7000,
+  next_cents: 8000,
+});
+await db.exec('reset role');
+await pay(7000);
+await db.exec('set role authenticated');
+assert.deepEqual(await limits(), {
+  used_cents: 88000,
+  available_cents: 12000,
+  current_cents: 0,
+  next_cents: 8000,
+});
+await db.exec(`set request.jwt.claim.sub = '${a}'`);
+assert.equal(await limits(), undefined);
+assert.deepEqual((await db.query('select * from invoice_payments')).rows, []);
+assert.deepEqual(
+  (await db.query('select * from card_invoice_balances')).rows,
+  [],
+);
+await db.exec('reset role; delete from invoice_payments');
+await db.exec(
+  await readFile(
+    new URL('../migrations/20261230144959_pay_invoices.sql', import.meta.url),
+    'utf8',
+  ),
+);
+await db.exec('set role anon');
+await assert.rejects(db.query('select * from account_balances'), {
+  code: '42501',
+});
+await db.exec(
+  `reset role; set role authenticated; set request.jwt.claim.sub='${b}'`,
+);
+const cycle = (await ledger(trip))[0];
+const destination = (
+  await db.query("select id from credit_cards where name='Destino'")
+).rows[0].id;
+const payment = (
+  amount,
+  expected = 10000,
+  account = accountB,
+  date = '2025-01-01',
+) =>
+  db.query(
+    'insert into invoice_payments(card_id,closes_on,due_on,account_id,paid_on,amount_cents,expected_cents) values ($1,$2,$3,$4,$5,$6,$7) returning id',
+    [
+      destination,
+      cycle.closes_on,
+      cycle.due_on,
+      account,
+      date,
+      amount,
+      expected,
+    ],
+  );
+const bank = async () =>
+  Number(
+    (
+      await db.query('select balance_cents from account_balances where id=$1', [
+        accountB,
+      ])
+    ).rows[0].balance_cents,
+  );
+const initialBank = await bank();
+const expensesBefore = (await db.query('select count(*) from movement_history'))
+  .rows;
+await assert.rejects(payment(0), { code: '23514' });
+await assert.rejects(payment(10001), { code: '23514' });
+await assert.rejects(payment(10, 10000, accountA), { code: '23503' });
+await assert.rejects(payment(10, 10000, accountB, '2999-01-01'), {
+  code: '23514',
+});
+await payment(3000);
+assert.equal(await bank(), initialBank - 3000);
+assert.equal((await limits()).current_cents, 7000);
+await assert.rejects(payment(3000), { code: '23514' });
+await assert.rejects(
+  db.query('delete from card_purchases where id=$1', [trip]),
+  { code: '23514' },
+);
+await assert.rejects(
+  db.query('update card_purchases set total_cents=99999 where id=$1', [trip]),
+  { code: '23514' },
+);
+await db.query(
+  "update card_purchases set description='Viagem alterada' where id=$1",
+  [trip],
+);
+await payment(7000, 7000);
+assert.equal(await bank(), initialBank - 10000);
+assert.equal((await limits()).available_cents, 12000);
+await assert.rejects(payment(1, 0), { code: '23514' });
+assert.deepEqual(
+  (await db.query('select count(*) from movement_history')).rows,
+  expensesBefore,
+);
+await db.exec(`set request.jwt.claim.sub='${a}'`);
+await assert.rejects(payment(10, 10000, accountA), { code: '23514' });
+assert.deepEqual((await db.query('select * from invoice_items')).rows, []);
+assert.deepEqual((await db.query('select * from invoice_payments')).rows, []);
+await db.exec('reset role');
+await db.exec(
+  await readFile(
+    new URL('../migrations/20261230182110_link_bills.sql', import.meta.url),
+    'utf8',
+  ),
+);
+await db.exec(`set role authenticated;set request.jwt.claim.sub='${b}'`);
+const recurringBill = (
+  await db.query(
+    "insert into bills(name,amount_cents,due_on,recurrence,anchor_day,category_id,account_id,payment_method) values('Energia',10000,'2024-01-31','variable',31,$1,$2,'pix') returning id",
+    [categoryB, accountB],
+  )
+).rows[0].id;
+const settleBank = () =>
+  db.query(
+    "insert into transactions(description,account_id,category_id,occurred_on,amount_cents,payment_method,bill_id) values('Energia',$1,$2,current_date,-11500,'pix',$3) returning id",
+    [accountB, categoryB, recurringBill],
+  );
+const bankBefore = await bank();
+const txId = (await settleBank()).rows[0].id;
+assert.equal(await bank(), bankBefore - 11500);
+await assert.rejects(settleBank(), { code: '23505' });
+await db.exec(
+  "select ensure_bill_month('2024-03-01'); select ensure_bill_month('2024-03-01')",
+);
+const series = async () =>
+  (
+    await db.query(
+      "select due_on::text,amount_cents::int,paid_cents::int from bills where name='Energia' order by due_on",
+    )
+  ).rows;
+assert.deepEqual(await series(), [
+  { due_on: '2024-01-31', amount_cents: 10000, paid_cents: 11500 },
+  { due_on: '2024-02-29', amount_cents: 10000, paid_cents: null },
+  { due_on: '2024-03-31', amount_cents: 10000, paid_cents: null },
+]);
+await db.query('update transactions set amount_cents=-9000 where id=$1', [
+  txId,
+]);
+assert.equal((await series())[0].paid_cents, 9000);
+const settleCard = () =>
+  db.query(
+    "insert into card_purchases(card_id,category_id,description,purchased_on,total_cents,installments,closing_day,due_day,bill_id) values ($1,$2,'Energia','2024-01-15',12000,1,15,25,$3) returning id",
+    [destination, categoryB, recurringBill],
+  );
+await assert.rejects(settleCard(), { code: '23514' });
+await db.query('delete from transactions where id=$1', [txId]);
+assert.equal((await series())[0].paid_cents, null);
+const availableBefore = (await limits()).available_cents;
+const chargeId = (await settleCard()).rows[0].id;
+assert.equal((await limits()).available_cents, availableBefore - 12000);
+assert.equal(await bank(), bankBefore);
+assert.equal((await series())[0].paid_cents, 12000);
+assert.equal((await ledger(chargeId)).length, 1);
+await assert.rejects(settleBank(), { code: '23514' });
+await db.query('delete from card_purchases where id=$1', [chargeId]);
+assert.equal((await series())[0].paid_cents, null);
+assert.equal((await limits()).available_cents, availableBefore);
+await db.exec(`set request.jwt.claim.sub='${a}'`);
+await assert.rejects(
+  db.query(
+    "insert into transactions(description,account_id,category_id,occurred_on,amount_cents,payment_method,bill_id) values('Outra',$1,$2,current_date,-100,'pix',$3)",
+    [accountA, categoryA, recurringBill],
+  ),
+  { code: '23503' },
+);
 await db.close();
 console.log('OK: categorias, permissões e isolamento entre usuários');

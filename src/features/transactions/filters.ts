@@ -40,7 +40,7 @@ export type EntryIndex = {
   occurred_on: string;
   amount_cents: number;
   description: string;
-  account_id: string;
+  account_id: string | null;
   category_id: string | null;
   payment_method: string;
 };

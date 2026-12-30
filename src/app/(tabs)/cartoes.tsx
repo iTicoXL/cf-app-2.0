@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useCardLimits } from '../../features/cards/useCardLimits';
+import { LimitSummary } from '../../features/cards/LimitSummary';
+import { Link } from 'expo-router';
+import { useState } from 'react';
+import { Purchases } from '../../features/cards/Purchases';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Screen, theme } from '../../components/Screen';
 import { cardDraft, prepareCard, type Card } from '../../features/cards/card';
@@ -110,27 +114,18 @@ type Action =
   { type: 'new' } | { type: 'edit' | 'delete' | 'toggle'; card: Card };
 
 export default function Cartoes() {
-  const [cards, setCards] = useState<Card[]>([]);
-  const [status, setStatus] = useState<
-    'loading' | 'ready' | 'missing' | 'failed'
-  >('loading');
-  const [attempt, retry] = useState(0);
+  const [purchases, setPurchases] = useState<{
+    card: Card;
+    create: boolean;
+  } | null>(null);
+  const { cards, status, reload } = useCardLimits(true, true);
   const [action, setAction] = useState<Action | null>(null);
   const [archived, setArchived] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const visible = cards.filter((card) => card.archived === archived);
   function finish(message: string, card?: Card) {
-    setCards((prev) => {
-      const id =
-        card?.id ?? (action && 'card' in action ? action.card.id : undefined);
-      const others = prev.filter((c) => c.id !== id);
-      return card
-        ? [...others, card].sort((a, b) =>
-            a.name.localeCompare(b.name, 'pt-BR'),
-          )
-        : others;
-    });
+    reload();
     if (card && action?.type !== 'toggle') setArchived(card.archived);
     setAction(null);
     setNotice(message);
@@ -182,28 +177,6 @@ export default function Cartoes() {
     }
   }
   const [notice, setNotice] = useState('');
-  useEffect(() => {
-    if (!supabase) return;
-    const controller = new AbortController();
-    supabase
-      .from('credit_cards')
-      .select(columns)
-      .order('name')
-      .abortSignal(controller.signal)
-      .then(({ data, error }) => {
-        if (controller.signal.aborted) return;
-        if (error)
-          return setStatus(
-            ['PGRST205', '42P01', '42703'].includes(error.code)
-              ? 'missing'
-              : 'failed',
-          );
-        setCards(data);
-        setStatus('ready');
-      });
-    return () => controller.abort();
-  }, [attempt]);
-
   if (!supabase)
     return (
       <Screen title="Cartões">
@@ -212,24 +185,27 @@ export default function Cartoes() {
         </Text>
       </Screen>
     );
+  if (purchases)
+    return (
+      <Screen title={purchases.card.name}>
+        <Purchases
+          {...purchases}
+          close={() => {
+            setPurchases(null);
+            setNotice('');
+            reload();
+          }}
+        />
+      </Screen>
+    );
   return (
     <Screen title="Cartões de crédito">
-      {status === 'loading' ? (
+      {!action && status === 'loading' ? (
         <Text style={s.info}>Carregando cartões…</Text>
-      ) : status !== 'ready' ? (
+      ) : !action && status !== 'ready' ? (
         <>
-          <Text style={s.info}>
-            {status === 'missing'
-              ? 'Aplique as migrações de cadastro e gerenciamento de cartões no Supabase.'
-              : 'Não foi possível carregar os cartões.'}
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              setStatus('loading');
-              retry((n) => n + 1);
-            }}
-          >
+          <Text style={s.info}>Falha ao consultar cartões e limites.</Text>
+          <Pressable accessibilityRole="button" onPress={reload}>
             <Text style={s.link}>Tentar novamente</Text>
           </Pressable>
         </>
@@ -346,12 +322,32 @@ export default function Cartoes() {
             <View key={card.id} style={s.panel}>
               <Text style={s.title}>{card.name}</Text>
               <Text style={s.info}>{card.bank_name}</Text>
-              <Text style={s.label}>Limite total</Text>
-              <Text style={s.amount}>{formatCents(card.limit_cents)}</Text>
+              <LimitSummary card={card} />
+              <Link
+                href={{ pathname: '/faturas', params: { id: card.id } }}
+                style={s.link}
+              >
+                Ver e pagar faturas
+              </Link>
               <View style={s.row}>
                 <Text style={s.info}>Fecha dia {card.closing_day}</Text>
                 <Text style={s.info}>Vence dia {card.due_day}</Text>
               </View>
+              {!card.archived && (
+                <Pressable
+                  accessibilityRole="button"
+                  style={s.button}
+                  onPress={() => setPurchases({ card, create: true })}
+                >
+                  <Text style={s.action}>+ Nova compra</Text>
+                </Pressable>
+              )}
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setPurchases({ card, create: false })}
+              >
+                <Text style={s.link}>Histórico de compras</Text>
+              </Pressable>
               <View style={[s.row, { gap: 0, paddingTop: 0 }]}>
                 {(['edit', 'toggle', 'delete'] as const).map((type) => (
                   <Pressable

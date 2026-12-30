@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
 import { Pressable, Text } from 'react-native';
 import { supabase } from '../../services/supabase';
-import { type Movement, MovementCards, detailColumns } from './TransactionList';
+import {
+  type Movement,
+  MovementCards,
+  historyColumns,
+} from './TransactionList';
 import type { EntryIndex } from './filters';
 import type { Payment } from './entry';
 import { theme } from '../../components/Screen';
@@ -24,8 +28,8 @@ export function HistoryPage({
     const timer = setTimeout(() => {
       const ordered = ids.split(',');
       client
-        .from('transactions')
-        .select(detailColumns)
+        .from('movement_history')
+        .select(historyColumns)
         .in('id', ordered)
         .abortSignal(controller.signal)
         .returns<Movement[]>()
@@ -52,7 +56,7 @@ export function HistoryPage({
           notes: null,
           responsible: null,
           payment_method: row.payment_method as Payment,
-          accounts: { name: row.account_id },
+          accounts: row.account_id ? { name: row.account_id } : null,
           categories: row.category_id ? { name: row.category_id } : null,
         }))}
       />

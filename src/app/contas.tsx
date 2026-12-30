@@ -1,4 +1,16 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useFocusEffect } from 'expo-router';
+import { Choices, EntryForm } from '../features/transactions/EntryForm';
+import { methods, type Payment } from '../features/transactions/entry';
+import { useOptions } from '../features/transactions/useOptions';
+import { optionsFor } from '../features/categories/names';
+import { useCardLimits } from '../features/cards/useCardLimits';
+import {
+  billColumns,
+  recurrences,
+  type Recurrence,
+  type Bill,
+} from '../features/bills/links';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Screen, theme } from '../components/Screen';
 import {
@@ -10,13 +22,8 @@ import {
 import { supabase } from '../services/supabase';
 import { formatCents, parseCents } from '../utils/money';
 
-type Bill = {
-  id: string;
-  name: string;
-  amount_cents: number;
-  due_on: string;
-  paid_on: string | null;
-};
+const choices = (labels: Record<string, string>) =>
+  Object.entries(labels).map(([id, name]) => ({ id, name }));
 const months = [
   'Janeiro',
   'Fevereiro',
@@ -40,19 +47,47 @@ export default function Bills() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [failed, setFailed] = useState(false);
+  const [missing, setMissing] = useState(false);
   const [reload, setReload] = useState(0);
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [date, setDate] = useState('');
   const [count, setCount] = useState('1');
+  const [recurrence, setRecurrence] = useState<Recurrence>('once');
+  const [method, setMethod] = useState<Payment>('pix');
+  const [category, setCategory] = useState('');
+  const [account, setAccount] = useState('');
+  const [card, setCard] = useState('');
+  const [settling, setSettling] = useState<Bill | null>(null);
+  const accounts = useOptions('accounts');
+  const categories = useOptions('categories');
+  const expenses = optionsFor(categories.options, 'despesa');
+  const cards = useCardLimits(editing && method === 'credito');
+  const credit = method === 'credito';
+  const recurring = recurrence === 'fixed' || recurrence === 'variable';
+  useFocusEffect(
+    useCallback(() => {
+      setReload((n) => n + 1);
+    }, []),
+  );
 
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
       if (!supabase) return;
+      const generated = await supabase
+        .rpc('ensure_bill_month', { p_month: month + '-01' })
+        .abortSignal(controller.signal);
+      if (controller.signal.aborted) return;
+      setMissing(generated.error?.code === 'PGRST202');
+      if (generated.error) {
+        setFailed(true);
+        setLoading(false);
+        return;
+      }
       const { data, error } = await supabase
         .from('bills')
-        .select('id,name,amount_cents,due_on,paid_on')
+        .select(billColumns)
         .gte('due_on', month + '-01')
         .lt('due_on', shiftMonth(month, 1) + '-01')
         .order('due_on')
@@ -81,23 +116,40 @@ export default function Bills() {
     if (!name.trim()) return setError('Informe a descrição da conta.');
     if (!cents || cents < 0)
       return setError('Informe um valor positivo, como 89,90.');
-    if (!/^\d{1,3}$/.test(count) || Number(count) < 1 || Number(count) > 120)
+    if (
+      recurrence === 'limited' &&
+      (!/^\d{1,3}$/.test(count) || Number(count) < 1 || Number(count) > 120)
+    )
       return setError('Informe de 1 a 120 meses.');
-    const dates = dueDates(date, Number(count));
+    if (!expenses.some((c) => c.id === category))
+      return setError('Selecione a categoria da despesa.');
+    if (
+      credit
+        ? !cards.cards.some((c) => c.id === card)
+        : !accounts.options.some((a) => a.id === account)
+    )
+      return setError(
+        credit ? 'Escolha um cartão ativo.' : 'Escolha a conta bancária.',
+      );
+    const dates = dueDates(date, recurrence === 'limited' ? Number(count) : 1);
     if (!dates.length)
       return setError('Confira o vencimento. Use o formato DD/MM/AAAA.');
     setBusy(true);
     setError('');
     try {
-      const { error } = await supabase
-        .from('bills')
-        .insert(
-          dates.map((due_on) => ({
-            name: name.trim(),
-            amount_cents: cents,
-            due_on,
-          })),
-        );
+      const { error } = await supabase.from('bills').insert(
+        dates.map((due_on) => ({
+          name: name.trim(),
+          amount_cents: cents,
+          due_on,
+          recurrence,
+          anchor_day: recurring ? Number(due_on.slice(-2)) : null,
+          payment_method: method,
+          category_id: category,
+          card_id: credit ? card : null,
+          account_id: credit ? null : account,
+        })),
+      );
       if (error) throw error;
       setEditing(false);
       refresh(dates[0].slice(0, 7));
@@ -110,15 +162,16 @@ export default function Bills() {
     }
   }
 
-  async function toggle(item: Bill) {
+  async function reopenLegacy(item: Bill) {
     if (!supabase || busy) return;
     setBusy(true);
     setError('');
     try {
       const { data, error } = await supabase
         .from('bills')
-        .update({ paid_on: item.paid_on ? null : today() })
+        .update({ paid_on: null })
         .eq('id', item.id)
+        .is('settlement_id', null)
         .select('paid_on')
         .single();
       if (error || !data) throw error;
@@ -156,6 +209,20 @@ export default function Bills() {
       {error}
     </Text>
   ) : null;
+  if (settling)
+    return (
+      <EntryForm
+        kind="despesa"
+        settle={{
+          bill: settling,
+          close: () => setSettling(null),
+          done: () => {
+            setSettling(null);
+            refresh(month);
+          },
+        }}
+      />
+    );
   if (editing)
     return (
       <Screen>
@@ -170,7 +237,19 @@ export default function Bills() {
             onChangeText={setName}
             maxLength={100}
           />
-          <Text style={s.label}>Valor por vencimento (R$)</Text>
+          <Text style={s.label}>Recorrência</Text>
+          <Choices
+            label="Recorrência"
+            items={choices(recurrences)}
+            selected={recurrence}
+            choose={(id) => setRecurrence(id as Recurrence)}
+            disabled={busy}
+          />
+          <Text style={s.label}>
+            {recurrence === 'variable'
+              ? 'Valor estimado (R$)'
+              : 'Valor por vencimento (R$)'}
+          </Text>
           <TextInput
             {...fields}
             accessibilityLabel="Valor por vencimento"
@@ -196,19 +275,59 @@ export default function Bills() {
               )
             }
           />
-          <Text style={s.label}>Quantidade de meses</Text>
-          <TextInput
-            {...fields}
-            accessibilityLabel="Quantidade de meses"
-            value={count}
-            onChangeText={setCount}
-            keyboardType="number-pad"
-            maxLength={3}
+          {recurrence === 'limited' && (
+            <>
+              <Text style={s.label}>Quantidade de meses</Text>
+              <TextInput
+                {...fields}
+                accessibilityLabel="Quantidade de meses"
+                value={count}
+                onChangeText={setCount}
+                keyboardType="number-pad"
+                maxLength={3}
+              />
+            </>
+          )}
+          {recurring && (
+            <Text style={s.text}>
+              Repete todo mês.{' '}
+              {recurrence === 'variable'
+                ? 'Confirme o valor real em cada baixa.'
+                : 'O valor previsto se repete.'}
+            </Text>
+          )}
+          <Text style={s.label}>Categoria</Text>
+          <Choices
+            label="Categoria"
+            items={expenses}
+            selected={category}
+            choose={setCategory}
+            disabled={busy}
           />
-          <Text style={s.text}>
-            Use 1 para uma única cobrança. Para parcelas ou contas fixas,
-            informe quantos meses repetir o mesmo valor.
+          <Link href="/categorias" style={s.link}>
+            Gerenciar categorias
+          </Link>
+          <Text style={s.label}>Forma de pagamento prevista</Text>
+          <Choices
+            label="Forma de pagamento"
+            items={choices(methods)}
+            selected={method}
+            choose={(id) => setMethod(id as Payment)}
+            disabled={busy}
+          />
+          <Text style={s.label}>
+            {credit ? 'Cartão de crédito' : 'Conta bancária'}
           </Text>
+          <Choices
+            label={credit ? 'Cartão' : 'Conta bancária'}
+            items={credit ? cards.cards : accounts.options}
+            selected={credit ? card : account}
+            choose={credit ? setCard : setAccount}
+            disabled={busy}
+          />
+          <Link href={credit ? '/cartoes' : '/contas-bancarias'} style={s.link}>
+            {credit ? 'Gerenciar cartões' : 'Gerenciar contas bancárias'}
+          </Link>
           {alert}
           <Pressable
             style={s.primary}
@@ -260,6 +379,12 @@ export default function Bills() {
           <Text style={s.text}>Carregando contas…</Text>
         ) : failed ? (
           <Pressable accessibilityRole="button" onPress={() => refresh(month)}>
+            {missing && (
+              <Text style={s.text}>
+                Aplique a migração de integração das contas no Supabase para
+                ativar as baixas vinculadas.
+              </Text>
+            )}
             <Text style={s.link}>Falha ao carregar. Tentar novamente</Text>
           </Pressable>
         ) : (
@@ -281,6 +406,11 @@ export default function Bills() {
                 setAmount('');
                 setDate('');
                 setCount('1');
+                setRecurrence('once');
+                setMethod('pix');
+                setCategory('');
+                setCard('');
+                setAccount('');
                 setError('');
                 setEditing(true);
               }}
@@ -295,19 +425,35 @@ export default function Bills() {
               </Text>
             ) : (
               <Text style={s.text}>
-                Marcar como paga apenas registra o pagamento. O saldo bancário
-                permanece igual.
+                Confirme a cobrança para registrar a despesa uma única vez. No
+                crédito, o saldo bancário só muda ao pagar a fatura.
               </Text>
             )}
             {items.map((item) => (
               <View style={s.card} key={item.id}>
                 <View style={s.row}>
                   <Text style={[s.title, { flexShrink: 1 }]}>{item.name}</Text>
-                  <Text style={s.label}>{formatCents(item.amount_cents)}</Text>
+                  <Text style={s.label}>
+                    {formatCents(item.paid_cents ?? item.amount_cents)}
+                  </Text>
                 </View>
                 <Text style={s.text}>
                   Vencimento em {displayDate(item.due_on)}
                 </Text>
+                <Text style={s.text}>
+                  {recurrences[item.recurrence]} ·{' '}
+                  {item.settled_method
+                    ? methods[item.settled_method]
+                    : item.payment_method
+                      ? methods[item.payment_method]
+                      : 'Escolher na baixa'}
+                </Text>
+                {item.paid_cents != null &&
+                  item.paid_cents !== item.amount_cents && (
+                    <Text style={s.text}>
+                      Previsto · {formatCents(item.amount_cents)}
+                    </Text>
+                  )}
                 <View style={s.row}>
                   <Text
                     style={
@@ -319,22 +465,42 @@ export default function Bills() {
                     }
                   >
                     {item.paid_on
-                      ? 'Paga em ' + displayDate(item.paid_on)
+                      ? (item.settled_method === 'credito'
+                          ? 'Cobrada no cartão em '
+                          : 'Paga em ') + displayDate(item.paid_on)
                       : item.due_on < day
                         ? 'Vencida'
                         : item.due_on === day
                           ? 'Vence hoje'
                           : 'Pendente'}
                   </Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={busy}
-                    onPress={() => toggle(item)}
-                  >
-                    <Text style={s.link}>
-                      {item.paid_on ? 'Desfazer pagamento' : 'Marcar como paga'}
-                    </Text>
-                  </Pressable>
+                  {item.settlement_id ? (
+                    <Link
+                      style={s.link}
+                      href={{
+                        pathname: '/movimentacao',
+                        params: { id: item.settlement_id, acao: 'excluir' },
+                      }}
+                    >
+                      Desfazer baixa
+                    </Link>
+                  ) : (
+                    <Pressable
+                      accessibilityRole="button"
+                      disabled={busy}
+                      onPress={() =>
+                        item.paid_on ? reopenLegacy(item) : setSettling(item)
+                      }
+                    >
+                      <Text style={s.link}>
+                        {item.paid_on
+                          ? 'Desfazer baixa antiga'
+                          : item.payment_method === 'credito'
+                            ? 'Confirmar cobrança'
+                            : 'Dar baixa'}
+                      </Text>
+                    </Pressable>
+                  )}
                 </View>
               </View>
             ))}

@@ -42,7 +42,7 @@ export function useHistory({ from, to }: Interval) {
       do {
         const start = result.length;
         let query = supabase
-          .from('transactions')
+          .from('movement_history')
           .select(
             'id,description,occurred_on,amount_cents,category_id,account_id,payment_method',
             start === 0 ? { count: 'exact' } : {},
