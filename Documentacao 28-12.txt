@@ -1,8 +1,8 @@
 # CF APP 2.0 — Documento Geral do Projeto
 
-**Versão do documento:** 1.3
+**Versão do documento:** 1.4
 **Data de atualização:** 29/12/2026
-**Status:** Fase 3 em andamento. Contas a pagar e contas bancárias disponíveis separadamente.
+**Status:** Fase 3 em andamento. Contas a pagar, contas bancárias e categorias disponíveis.
 
 ---
 
@@ -430,7 +430,7 @@ O desenvolvimento será dividido em fases.
 
 ## Fase 2 — Backend e autenticação
 
-O cliente fica em src/services/supabase.ts. Sem as duas variáveis públicas, a demonstração fica disponível somente em desenvolvimento. Configuração parcial ou inválida bloqueia o acesso. Com uma sessão, Nova despesa consulta as categorias do usuário. A sessão usa SecureStore no Android e iOS e o armazenamento padrão do cliente Supabase na web.
+O cliente fica em src/services/supabase.ts. Sem as duas variáveis públicas, a demonstração fica disponível somente em desenvolvimento. Configuração parcial ou inválida bloqueia o acesso. Com uma sessão, Nova receita e Nova despesa consultam as categorias do usuário. A sessão usa SecureStore no Android e iOS e o armazenamento padrão do cliente Supabase na web.
 
 ### Configuração de referência para um projeto novo
 
@@ -463,9 +463,10 @@ A migração 20261229000200_accounts.sql foi aplicada no projeto cf-app-2-0 pelo
 
 Em Início → Minhas contas (/contas), cadastre luz, gás, internet e parcelas. A migração 20261229000300_bills.sql criou a tabela bills no Supabase, com RLS por usuário. Cada vencimento é independente. Informe o valor por cobrança e de 1 a 120 meses. Meses curtos usam o último dia disponível. A lista mostra o total em aberto do mês selecionado. Marcar como paga ou desfazer altera apenas paid_on, sem movimentar saldos bancários nem gerar despesas. Testes de datas em node tests/bills.mjs.
 
+Em Início → Acesso rápido → Categorias, o usuário pode criar, renomear e excluir categorias. Os atalhos Nova receita e Nova despesa também permitem gerenciar a mesma lista. O app rejeita nomes vazios e repetidos, ignorando diferenças de caixa e espaços extras. A exclusão exige confirmação e o banco protege categorias usadas em movimentações. A tela /categorias utiliza a tabela categories existente, com RLS. Para validar nomes, execute node tests/categories.mjs.
+
 Próximas entregas
 
-- Cadastro de categorias.
 - Cadastro de receitas.
 - Cadastro de despesas.
 - Edição e exclusão de movimentações.
@@ -577,4 +578,4 @@ O CF App 2.0 deverá permitir que o usuário tenha controle sobre seu dinheiro, 
 
 **Princípio do projeto: construir uma base sólida, desenvolver por etapas e validar cada entrega antes de avançar.**
 
-**Status atual: Fase 3 em andamento. Contas a pagar e contas bancárias disponíveis separadamente.**
+**Status atual: Fase 3 em andamento. Contas a pagar, contas bancárias e categorias disponíveis.**

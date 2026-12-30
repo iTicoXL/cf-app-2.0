@@ -1,35 +1,30 @@
 import { Link, Redirect, useLocalSearchParams } from 'expo-router';
 import { Text } from 'react-native';
 import { Screen, theme } from '../components/Screen';
-import { useEffect, useState } from 'react';
+import { useCategories } from '../features/categories/useCategories';
 import { supabase } from '../services/supabase';
 
 function UserCategories() {
-  const [summary, setSummary] = useState('Carregando categorias…');
-  useEffect(() => {
-    if (!supabase) return;
-    const controller = new AbortController();
-    supabase
-      .from('categories')
-      .select('name')
-      .order('name')
-      .abortSignal(controller.signal)
-      .then(({ data, error }) => {
-        if (controller.signal.aborted) return;
-        setSummary(
-          error
-            ? 'Não foi possível carregar suas categorias.'
-            : data.map((item) => item.name).join(' · ') || 'Sem categorias.',
-        );
-      });
-    return () => controller.abort();
-  }, []);
+  const { categories, loading, failed } = useCategories();
+  const summary = loading
+    ? 'Carregando categorias…'
+    : failed
+      ? 'Não foi possível carregar suas categorias.'
+      : categories.map((item) => item.name).join(' · ') || 'Sem categorias.';
 
   return (
-    <Text style={{ color: theme.muted, lineHeight: 24, marginTop: 16 }}>
-      Suas categorias{'\n'}
-      {summary}
-    </Text>
+    <>
+      <Text style={{ color: theme.muted, lineHeight: 24, marginTop: 16 }}>
+        Suas categorias{'\n'}
+        {summary}
+      </Text>
+      <Link
+        href="/categorias"
+        style={{ color: theme.accent, paddingVertical: 14 }}
+      >
+        Gerenciar categorias
+      </Link>
+    </>
   );
 }
 
@@ -43,7 +38,7 @@ export default function Atalhos() {
         O cadastro ainda está em desenvolvimento. Por enquanto, você pode
         consultar as movimentações de exemplo.
       </Text>
-      {supabase && tipo === 'despesa' && <UserCategories />}
+      {supabase && <UserCategories />}
       <Link
         replace
         href="/movimentos"

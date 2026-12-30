@@ -89,7 +89,51 @@ function insert(account, category) {
   );
 }
 await insert(accountA, categoryA);
+await assert.rejects(
+  db.query('delete from categories where id=$1', [categoryA]),
+  { code: '23503' },
+);
+const {
+  rows: [custom],
+} = await db.query(
+  "insert into categories(name) values ('Transporte') returning id",
+);
+await assert.rejects(
+  db.query("insert into categories(name) values ('Transporte')"),
+  { code: '23505' },
+);
+assert.equal(
+  (
+    await db.query(
+      "update categories set name='Mobilidade' where id=$1 returning name",
+      [custom.id],
+    )
+  ).rows[0].name,
+  'Mobilidade',
+);
 const [accountB, categoryB] = await login(b);
+assert.equal(
+  (
+    await db.query("update categories set name='Outra' where id=$1", [
+      custom.id,
+    ])
+  ).affectedRows,
+  0,
+);
+assert.equal(
+  (await db.query('delete from categories where id=$1', [custom.id]))
+    .affectedRows,
+  0,
+);
+await db.query("insert into categories(name) values ('Mobilidade')");
+assert.equal(
+  (
+    await db.query(
+      "delete from categories where name='Mobilidade' returning id",
+    )
+  ).rows.length,
+  1,
+);
 assert.equal((await db.query('select * from bills')).rows.length, 0);
 assert.equal(
   (await db.query('update bills set paid_on=current_date')).affectedRows,

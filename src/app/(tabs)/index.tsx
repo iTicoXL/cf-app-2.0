@@ -80,6 +80,11 @@ export default function Dashboard() {
 
       <View style={styles.sectionHeader}>
         <Text style={styles.sectionTitle}>Acesso rápido</Text>
+        {!preview && (
+          <Link href="/categorias" style={styles.seeAll}>
+            Categorias
+          </Link>
+        )}
       </View>
 
       <View style={styles.quickActions}>
