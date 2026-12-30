@@ -12,7 +12,12 @@ export const sorts = {
   largest: 'Maior valor',
   smallest: 'Menor valor',
 };
-export const types = { all: 'Todas', income: 'Receitas', expense: 'Despesas' };
+export const types = {
+  all: 'Todas',
+  income: 'Receitas',
+  expense: 'Despesas',
+  goals: 'Objetivos',
+};
 export type Period = keyof typeof periods;
 export type Sort = keyof typeof sorts;
 export type Interval = { from: string; to: string };
@@ -99,20 +104,31 @@ export function filterEntries(
 ) {
   const query = normalize(f.search.trim());
   let income = 0,
+    deposits = 0,
+    withdrawals = 0,
     thirdParty = 0,
     expenses = 0;
   const matches = rows.filter((row) => {
     const amount = row.amount_cents;
     if (interval.from && row.occurred_on < interval.from) return false;
     if (interval.to && row.occurred_on > interval.to) return false;
-    if (f.type === 'income' && amount < 0) return false;
-    if (f.type === 'expense' && amount > 0) return false;
+    const goal = row.id.startsWith('goal-');
+    if (
+      f.type !== 'all' &&
+      f.type !== (goal ? 'goals' : amount > 0 ? 'income' : 'expense')
+    )
+      return false;
     if (f.category && (row.category_id ?? 'none') !== f.category) return false;
     if (f.account && row.account_id !== f.account) return false;
     if (f.method && row.payment_method !== f.method) return false;
     if (f.min !== null && Math.abs(amount) < f.min) return false;
     if (f.max !== null && Math.abs(amount) > f.max) return false;
     if (query && !normalize(row.description).includes(query)) return false;
+    if (goal) {
+      if (amount > 0) withdrawals += amount;
+      else deposits -= amount;
+      return true;
+    }
     if (amount > 0) income += amount;
     else {
       const share = row.reimbursement_cents ?? 0;
@@ -121,7 +137,15 @@ export function filterEntries(
     }
     return true;
   });
-  return { matches, income, expenses, thirdParty, balance: income - expenses };
+  return {
+    matches,
+    income,
+    expenses,
+    deposits,
+    withdrawals,
+    thirdParty,
+    balance: income - expenses,
+  };
 }
 
 export function orderEntries(rows: EntryIndex[], sort: Sort) {

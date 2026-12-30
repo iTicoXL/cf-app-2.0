@@ -392,24 +392,49 @@ export function MovementExplorer() {
                 ? displayDate(interval.from) + ' a ' + displayDate(interval.to)
                 : 'Todo o período'}
             </Text>
-            <Text style={s.heading}>Resultado do período</Text>
-            <Text style={[s.balance, result.balance < 0 && s.error]}>
-              {formatCents(result.balance)}
-            </Text>
-            <View style={s.wrap}>
-              <View style={s.half}>
-                <Text style={s.text}>Receitas</Text>
-                <Text style={[s.amount, { color: '#72DEBC' }]}>
-                  {formatCents(result.income)}
+            {filters.type === 'goals' ? (
+              <>
+                <Text style={s.heading}>Efeito na conta bancária</Text>
+                <Text style={s.balance}>
+                  {formatCents(result.withdrawals - result.deposits)}
                 </Text>
-              </View>
-              <View style={s.half}>
-                <Text style={s.text}>Despesas pessoais</Text>
-                <Text style={[s.amount, s.error]}>
-                  {formatCents(result.expenses)}
+              </>
+            ) : (
+              <>
+                <Text style={s.heading}>Resultado do período</Text>
+                <Text style={[s.balance, result.balance < 0 && s.error]}>
+                  {formatCents(result.balance)}
                 </Text>
-              </View>
-            </View>
+                <View style={s.wrap}>
+                  <View style={s.half}>
+                    <Text style={s.text}>Receitas</Text>
+                    <Text style={[s.amount, { color: '#72DEBC' }]}>
+                      {formatCents(result.income)}
+                    </Text>
+                  </View>
+                  <View style={s.half}>
+                    <Text style={s.text}>Despesas pessoais</Text>
+                    <Text style={[s.amount, s.error]}>
+                      {formatCents(result.expenses)}
+                    </Text>
+                  </View>
+                </View>
+              </>
+            )}
+            {(result.deposits > 0 || result.withdrawals > 0) && (
+              <>
+                <Text style={s.text}>
+                  Aportes · {formatCents(result.deposits)}
+                </Text>
+                <Text style={s.text}>
+                  Resgates · {formatCents(result.withdrawals)}
+                </Text>
+                <Text style={s.text}>
+                  Transferências de objetivos ficam fora das receitas e
+                  despesas.
+                </Text>
+              </>
+            )}
             {!!result.thirdParty && (
               <Text style={s.text}>
                 Parte de terceiros · {formatCents(result.thirdParty)} fora das

@@ -75,6 +75,7 @@ export function MovementCards({ items }: { items: Movement[] }) {
   return (
     <>
       {items.map((item) => {
+        const goal = item.id.startsWith('goal-');
         const income = item.amount_cents > 0;
         const open = expanded === item.id;
         return (
@@ -103,7 +104,10 @@ export function MovementCards({ items }: { items: Movement[] }) {
                 </View>
                 <Text style={styles.info}>
                   {displayDate(item.occurred_on)} ·{' '}
-                  {item.categories?.name ?? 'Sem categoria'} ·{' '}
+                  {goal
+                    ? 'Objetivo'
+                    : (item.categories?.name ?? 'Sem categoria')}{' '}
+                  ·{' '}
                   {item.card_name
                     ? 'Crédito · ' +
                       item.card_name +
@@ -124,8 +128,14 @@ export function MovementCards({ items }: { items: Movement[] }) {
                 {open && (
                   <>
                     <Text style={styles.info}>
-                      {income ? 'Receita' : 'Despesa'} ·{' '}
-                      {methods[item.payment_method]}
+                      {goal
+                        ? income
+                          ? 'Resgate'
+                          : 'Aporte'
+                        : income
+                          ? 'Receita'
+                          : 'Despesa'}{' '}
+                      · {methods[item.payment_method]}
                     </Text>
                     {!!item.responsible && (
                       <Text style={styles.info}>
@@ -150,7 +160,12 @@ export function MovementCards({ items }: { items: Movement[] }) {
                 Ver reembolso
               </Link>
             )}
-            {open && supabase && (
+            {open && goal && (
+              <Link style={styles.link} href="/objetivos">
+                Ver objetivos
+              </Link>
+            )}
+            {open && supabase && !goal && (
               <View style={styles.actions}>
                 <Link
                   href={{

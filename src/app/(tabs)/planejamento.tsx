@@ -138,7 +138,9 @@ function Monthly({
     categories.reload();
   }
   const budget = draft ?? saved ?? emptyBudget;
-  const incomes = history.rows.filter((row) => row.amount_cents > 0);
+  const incomes = history.rows.filter(
+    (row) => row.amount_cents > 0 && !row.id.startsWith('goal-'),
+  );
   const available = options.map((c) => c.id);
   const validIncome = budget.income_ids.filter((id) =>
     incomes.some((row) => row.id === id),
@@ -273,8 +275,12 @@ function Monthly({
       </Screen>
     );
   return (
-    <Screen key="overview" title="Orçamento mensal">
+    <Screen key="overview" title="Planejamento">
       <View style={s.gap}>
+        <Link href="/objetivos" style={[s.link, s.button]}>
+          Objetivos e metas financeiras →
+        </Link>
+        <Text style={s.title}>Orçamento mensal</Text>
         <View style={s.row}>
           <Button
             label="‹ Anterior"

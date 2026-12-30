@@ -918,7 +918,7 @@ assert.equal(await bank(), beforeReimbursement + 8000);
 assert.equal(await creditLimit(), originalLimit);
 const personal = (
   await db.query(
-    'select amount_cents::int,reimbursement_cents::int from movement_history where id=$1',
+    'select id,amount_cents::int,reimbursement_cents::int from movement_history where id=$1',
     ['card-' + sharedId],
   )
 ).rows;
@@ -1020,5 +1020,118 @@ assert.equal(
   0,
 );
 await assert.rejects(saveBudget([salaryId], budgetRules), { code: '23514' });
+await db.exec('reset role');
+await db.exec(
+  await readFile(
+    new URL(
+      '../migrations/20261230191000_financial_goals.sql',
+      import.meta.url,
+    ),
+    'utf8',
+  ),
+);
+await db.exec('set role anon');
+for (const table of ['financial_goals', 'goal_contributions']) {
+  await assert.rejects(db.query('select * from ' + table), { code: '42501' });
+}
+await db.exec(`set role authenticated; set request.jwt.claim.sub='${b}'`);
+const goalId = (
+  await db.query(
+    "insert into financial_goals(name,target_cents,initial_cents) values ('Viagem',185000,50000) returning id",
+  )
+).rows[0].id;
+const contribute = (amount) =>
+  db.query(
+    'insert into goal_contributions(goal_id,amount_cents,contributed_on) values ($1,$2,current_date) returning id',
+    [goalId, amount],
+  );
+await assert.rejects(contribute(0), { code: '23514' });
+await contribute(35000);
+assert.equal(
+  (await db.query('update goal_contributions set amount_cents=42500'))
+    .affectedRows,
+  1,
+);
+assert.equal(
+  (await db.query('update financial_goals set deadline=current_date'))
+    .affectedRows,
+  1,
+);
+await assert.rejects(db.query('update financial_goals set target_cents=0'), {
+  code: '23514',
+});
+await assert.rejects(
+  db.query('update goal_contributions set contributed_on=current_date+1'),
+  { code: '23514' },
+);
+assert.equal(await bank(), bankAtPlan);
+assert.deepEqual(
+  (await db.query('select count(*) from movement_history')).rows,
+  historyAtPlan,
+);
+await db.exec(`set request.jwt.claim.sub='${a}'`);
+await assert.rejects(contribute(1000), { code: '23503' });
+assert.equal(
+  (await db.query('update goal_contributions set amount_cents=1')).affectedRows,
+  0,
+);
+for (const table of ['financial_goals', 'goal_contributions']) {
+  assert.deepEqual((await db.query('select * from ' + table)).rows, []);
+}
+await db.exec('reset role');
+await db.exec(
+  await readFile(
+    new URL('../migrations/20261230193000_goal_transfers.sql', import.meta.url),
+    'utf8',
+  ),
+);
+await db.exec(`set role authenticated; set request.jwt.claim.sub='${b}'`);
+const transfer = async (amount, withdrawal = false, account = accountB) =>
+  (
+    await db.query(
+      'insert into goal_contributions(goal_id,amount_cents,contributed_on,account_id,withdrawal) values ($1,$2,current_date,$3,$4) returning id',
+      [goalId, amount, account, withdrawal],
+    )
+  ).rows[0].id;
+const erase = (id) =>
+  db.query('delete from goal_contributions where id=$1', [id]);
+assert.equal(await bank(), bankAtPlan);
+await assert.rejects(contribute(123), { code: '23514' });
+await assert.rejects(transfer(10, false, accountA), { code: '23503' });
+const deposit = await transfer(50000);
+assert.equal(await bank(), bankAtPlan - 50000);
+const redemption = await transfer(100000, true);
+assert.equal(await bank(), bankAtPlan + 50000);
+const transfers = await db.query(
+  "select amount_cents from movement_history where id like 'goal-%' order by amount_cents",
+);
+assert.deepEqual(
+  transfers.rows.map((x) => Number(x.amount_cents)),
+  [-50000, 100000],
+);
+await assert.rejects(erase(deposit), { message: 'goal_insufficient' });
+await assert.rejects(transfer(42501, true), { message: 'goal_insufficient' });
+await assert.rejects(db.query('update financial_goals set removed=true'), {
+  message: 'goal_not_empty',
+});
+await db.exec("update financial_goals set archived=true,description='Reserva'");
+await assert.rejects(transfer(10), { message: 'goal_inactive' });
+await db.exec('update financial_goals set archived=false');
+await erase(redemption);
+await db.query('update goal_contributions set amount_cents=35000 where id=$1', [
+  deposit,
+]);
+assert.equal(await bank(), bankAtPlan - 35000);
+await erase(deposit);
+assert.equal(await bank(), bankAtPlan);
+await transfer(92500, true);
+await db.exec('update financial_goals set removed=true');
+assert.equal(await bank(), bankAtPlan + 92500);
+await db.exec(`set request.jwt.claim.sub='${a}'`);
+assert.deepEqual(
+  (await db.query("select * from movement_history where id like 'goal-%'"))
+    .rows,
+  [],
+);
 await db.close();
 console.log('OK: categorias, permissões e isolamento entre usuários');

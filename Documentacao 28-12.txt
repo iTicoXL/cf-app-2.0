@@ -1,8 +1,8 @@
 # CF APP 2.0 — Documento Geral do Projeto
 
-**Versão do documento:** 1.18
+**Versão do documento:** 1.20
 **Data de atualização:** 30/12/2026
-**Status:** Fase 5 iniciada. Migração do orçamento mensal aplicada. Cadastro com valores fixos e percentuais, atualização e persistência após recarregar a página validados no navegador.
+**Status:** Fase 5 em andamento. Migrações de objetivos e integração bancária aplicadas. Orçamento misto, cadastro de metas, aportes, resgates e histórico validados no navegador. A exclusão dos lançamentos de teste restaurou os saldos originais.
 
 ---
 
@@ -225,7 +225,8 @@ Informações:
 - Valor já acumulado.
 - Prazo.
 - Progresso.
-- Histórico de aportes.
+- Descrição opcional.
+- Histórico de aportes e resgates.
 
 Exemplo:
 
@@ -591,8 +592,12 @@ Com recebimentos registrados, a compra não pode ser excluída, mudar de respons
 - Vincule categorias para comparar os gastos pessoais com o orçamento. Cada categoria pode pertencer a um único destino no mês. A parcela de terceiros fica fora da comparação.
 - Copiar o mês anterior substitui os destinos e mantém a seleção de receitas do mês atual. Revise e salve. O orçamento não movimenta dinheiro.
 
-- Cadastro de objetivos.
-- Acompanhamento de metas.
+- Cadastro e edição de objetivos em Planejamento → Objetivos e metas financeiras. Executar supabase/migrations/20261230191000_financial_goals.sql no SQL Editor do Supabase antes do primeiro acesso.
+- Cada meta soma o saldo inicial aos aportes registrados. O histórico permite corrigir valores e datas. O prazo é opcional. A meta permanece visível depois da conclusão, inclusive quando o total supera o valor desejado.
+- Executar supabase/migrations/20261230193000_goal_transfers.sql após a migração de objetivos. O saldo inicial e os aportes anteriores continuam sem efeito bancário retroativo.
+- Planejar um valor no orçamento não movimenta dinheiro. O aporte efetivo debita a conta selecionada e aumenta o acumulado. Resgates parciais ou totais fazem o inverso e não podem deixar saldo negativo no objetivo, inclusive em datas anteriores.
+- Movimentos → Objetivos exibe as transferências separadas das receitas e despesas. Editar ou excluir um registro no histórico do objetivo recalcula o saldo da conta vinculada.
+- Objetivos aceitam descrição opcional. Arquivar preserva o saldo e impede lançamentos até a reativação. A exclusão lógica preserva o histórico bancário e exige saldo zerado quando há movimentações vinculadas.
 - Cadastro de dívidas.
 - Controle de valores a receber.
 - Cadastro de contas fixas já disponível em Contas.

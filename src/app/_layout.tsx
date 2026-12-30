@@ -37,6 +37,10 @@ function Routes() {
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="atalhos" options={{ title: 'Acesso rápido' }} />
           <Stack.Screen
+            name="objetivos"
+            options={{ title: 'Objetivos financeiros' }}
+          />
+          <Stack.Screen
             name="movimentacao"
             options={{ title: 'Movimentação' }}
           />
