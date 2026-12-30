@@ -1,8 +1,8 @@
 # CF APP 2.0 — Documento Geral do Projeto
 
-**Versão do documento:** 1.7
-**Data de atualização:** 29/12/2026
-**Status:** Fase 3 em andamento. Movimentos com filtros, ordenação e resumo financeiro.
+**Versão do documento:** 1.8
+**Data de atualização:** 30/12/2026
+**Status:** Fase 3 em andamento. Movimentos com filtros, ordenação, resumo financeiro, edição e exclusão.
 
 ---
 
@@ -506,9 +506,11 @@ A aba Movimentos lista os lançamentos por data, em páginas de 25. Toque em um 
 
 Filtros combinados, ordenação e resumo financeiro dinâmico implementados conforme a seção 2.6. Testes em node tests/filters.mjs.
 
-Próximas entregas
+### Edição e exclusão de movimentações
 
-- Edição e exclusão de movimentações.
+- Toque no lançamento em Movimentos ou nos recentes da tela inicial para acessar Editar e Excluir.
+- A edição abre os dados atuais. Ao trocar o tipo, apenas categorias compatíveis são mantidas. Receitas aceitam origem vazia e despesas exigem categoria.
+- A exclusão é permanente e exige confirmação. Ao voltar, a lista e o resumo são recalculados com os filtros ativos.
 
 ## Fase 4 — Cartões de crédito
 

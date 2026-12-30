@@ -8,6 +8,7 @@ import { displayDate, dueDates, today } from '../bills/dates';
 import { methods, prepareEntry, type Kind, type Payment } from './entry';
 import { useOptions, type Option } from './useOptions';
 import { optionsFor } from '../categories/names';
+import type { Movement } from './TransactionList';
 
 function Choices({
   label,
@@ -101,21 +102,44 @@ const paymentOptions = Object.entries(methods).map(([id, name]) => ({
   name,
 }));
 
-export function EntryForm({ kind }: { kind: Kind }) {
+export type EditableMovement = Movement & {
+  account_id: string;
+  category_id: string | null;
+};
+
+export function EntryForm({
+  kind: initialKind,
+  edit,
+}: {
+  kind: Kind;
+  edit?: { item: EditableMovement; close: () => void };
+}) {
+  const item = edit?.item;
+  const [kind, setKind] = useState(initialKind);
   const income = kind === 'receita';
   const accounts = useOptions('accounts');
   const categories = useOptions('categories');
   const available = categories.legacy
     ? categories.options
     : optionsFor(categories.options, kind);
-  const [description, setDescription] = useState('');
-  const [value, setValue] = useState('');
-  const [date, setDate] = useState(() => displayDate(today()));
-  const [account, setAccount] = useState('');
-  const [category, setCategory] = useState('');
-  const [payment, setPayment] = useState<Payment | ''>('');
-  const [responsible, setResponsible] = useState('');
-  const [notes, setNotes] = useState('');
+  const [description, setDescription] = useState(item?.description ?? '');
+  const [value, setValue] = useState(() =>
+    item
+      ? String(Math.abs(item.amount_cents))
+          .padStart(3, '0')
+          .replace(/(..)$/, ',$1')
+      : '',
+  );
+  const [date, setDate] = useState(() =>
+    displayDate(item?.occurred_on ?? today()),
+  );
+  const [account, setAccount] = useState(item?.account_id ?? '');
+  const [category, setCategory] = useState(item?.category_id ?? '');
+  const [payment, setPayment] = useState<Payment | ''>(
+    item?.payment_method ?? '',
+  );
+  const [responsible, setResponsible] = useState(item?.responsible ?? '');
+  const [notes, setNotes] = useState(item?.notes ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState<number | null>(null);
@@ -151,13 +175,25 @@ export function EntryForm({ kind }: { kind: Kind }) {
     setBusy(true);
     setError('');
     try {
-      const { error } = await supabase.from('transactions').insert(record);
+      const { error } = item
+        ? await supabase
+            .from('transactions')
+            .update(record)
+            .eq('id', item.id)
+            .select('id')
+            .single()
+        : await supabase.from('transactions').insert(record);
+      if (error?.code === 'PGRST116')
+        return setError(
+          'Movimentação indisponível. Volte à lista e confira os dados.',
+        );
       if (error?.code === '23503' || error?.code === '23514') {
         accounts.reload();
         categories.reload();
         return setError('A conta ou categoria mudou. Confira as opções.');
       }
       if (error) throw error;
+      if (edit) return edit.close();
       setSaved(record.amount_cents);
     } catch {
       setError(
@@ -205,8 +241,35 @@ export function EntryForm({ kind }: { kind: Kind }) {
     placeholderTextColor: '#96A9C5',
   };
   return (
-    <Screen title={income ? 'Nova receita' : 'Nova despesa'}>
+    <Screen
+      title={
+        edit ? 'Editar movimentação' : income ? 'Nova receita' : 'Nova despesa'
+      }
+    >
       <View style={s.form}>
+        {edit && (
+          <Choices
+            label="Tipo"
+            items={[
+              { id: 'receita', name: 'Receita' },
+              { id: 'despesa', name: 'Despesa' },
+            ]}
+            selected={kind}
+            disabled={waiting}
+            choose={(id) => {
+              const next = id as Kind;
+              if (
+                !categories.legacy &&
+                !optionsFor(categories.options, next).some(
+                  (c) => c.id === category,
+                )
+              )
+                setCategory('');
+              setKind(next);
+              setError('');
+            }}
+          />
+        )}
         <Text style={s.label}>Descrição</Text>
         <TextInput
           {...field}
@@ -317,11 +380,23 @@ export function EntryForm({ kind }: { kind: Kind }) {
           style={[s.primary, waiting && { opacity: 0.6 }]}
           onPress={save}
         >
-          <Text style={s.button}>{busy ? 'Salvando…' : 'Salvar ' + kind}</Text>
+          <Text style={s.button}>
+            {busy ? 'Salvando…' : edit ? 'Salvar alterações' : 'Salvar ' + kind}
+          </Text>
         </Pressable>
-        <Link href="/movimentos" style={s.link}>
-          Ver movimentos
-        </Link>
+        {edit ? (
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={edit.close}
+          >
+            <Text style={s.link}>Cancelar</Text>
+          </Pressable>
+        ) : (
+          <Link href="/movimentos" style={s.link}>
+            Ver movimentos
+          </Link>
+        )}
       </View>
     </Screen>
   );

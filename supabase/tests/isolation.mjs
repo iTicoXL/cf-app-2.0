@@ -237,5 +237,27 @@ await assert.rejects(
   db.query("update categories set kind='despesa' where id=$1", [salary]),
   { code: '23514' },
 );
+const movement = (
+  await db.query('select id from transactions where category_id is null')
+).rows[0].id;
+const editMovement = () =>
+  db.query(
+    "update transactions set amount_cents=-1234, category_id=$2, description='Internet' where id=$1 returning id",
+    [movement, categoryB],
+  );
+const removeMovement = () =>
+  db.query('delete from transactions where id=$1 returning id', [movement]);
+await db.exec(`set request.jwt.claim.sub = '${a}'`);
+assert.deepEqual((await editMovement()).rows, []);
+assert.deepEqual((await removeMovement()).rows, []);
+await db.exec(`set request.jwt.claim.sub = '${b}'`);
+assert.deepEqual((await editMovement()).rows, [{ id: movement }]);
+assert.deepEqual((await removeMovement()).rows, [{ id: movement }]);
+assert.deepEqual((await removeMovement()).rows, []);
+assert.equal(
+  (await db.query('select id from transactions where category_id=$1', [salary]))
+    .rows.length,
+  1,
+);
 await db.close();
 console.log('OK: categorias, permissões e isolamento entre usuários');

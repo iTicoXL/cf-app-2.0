@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { Link, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { supabase } from '../../services/supabase';
@@ -72,52 +72,75 @@ export function MovementCards({ items }: { items: Movement[] }) {
         const income = item.amount_cents > 0;
         const open = expanded === item.id;
         return (
-          <Pressable
-            key={item.id}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: open }}
-            style={styles.transactionCard}
-            onPress={() => setExpanded(open ? undefined : item.id)}
-          >
-            <View style={{ flex: 1, gap: 5 }}>
-              <View style={styles.line}>
-                <Text style={[styles.transactionName, { flexShrink: 1 }]}>
-                  {item.description}
-                </Text>
-                <Text
-                  style={
-                    income
-                      ? styles.transactionIncome
-                      : styles.transactionExpense
-                  }
-                >
-                  {income ? '+ ' : '− '}
-                  {formatCents(Math.abs(item.amount_cents))}
-                </Text>
-              </View>
-              <Text style={styles.info}>
-                {displayDate(item.occurred_on)} ·{' '}
-                {item.categories?.name ?? 'Sem categoria'} ·{' '}
-                {item.accounts?.name}
-              </Text>
-              {open && (
-                <>
-                  <Text style={styles.info}>
-                    {income ? 'Receita' : 'Despesa'} ·{' '}
-                    {methods[item.payment_method]}
+          <View key={item.id} style={styles.transactionCard}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityHint="Toque para ver detalhes e ações"
+              accessibilityState={{ expanded: open }}
+              onPress={() => setExpanded(open ? undefined : item.id)}
+            >
+              <View style={{ gap: 5 }}>
+                <View style={styles.line}>
+                  <Text style={[styles.transactionName, { flexShrink: 1 }]}>
+                    {item.description}
                   </Text>
-                  {!!item.responsible && (
+                  <Text
+                    style={
+                      income
+                        ? styles.transactionIncome
+                        : styles.transactionExpense
+                    }
+                  >
+                    {income ? '+ ' : '− '}
+                    {formatCents(Math.abs(item.amount_cents))}
+                  </Text>
+                </View>
+                <Text style={styles.info}>
+                  {displayDate(item.occurred_on)} ·{' '}
+                  {item.categories?.name ?? 'Sem categoria'} ·{' '}
+                  {item.accounts?.name}
+                </Text>
+                {open && (
+                  <>
                     <Text style={styles.info}>
-                      Responsável: {item.responsible}
+                      {income ? 'Receita' : 'Despesa'} ·{' '}
+                      {methods[item.payment_method]}
                     </Text>
-                  )}
-                  {!!item.notes && (
-                    <Text style={styles.info}>{item.notes}</Text>
-                  )}
-                </>
-              )}
-            </View>
-          </Pressable>
+                    {!!item.responsible && (
+                      <Text style={styles.info}>
+                        Responsável: {item.responsible}
+                      </Text>
+                    )}
+                    {!!item.notes && (
+                      <Text style={styles.info}>{item.notes}</Text>
+                    )}
+                  </>
+                )}
+              </View>
+            </Pressable>
+            {open && supabase && (
+              <View style={styles.actions}>
+                <Link
+                  href={{
+                    pathname: '/movimentacao',
+                    params: { id: item.id, acao: 'editar' },
+                  }}
+                  style={styles.link}
+                >
+                  Editar
+                </Link>
+                <Link
+                  href={{
+                    pathname: '/movimentacao',
+                    params: { id: item.id, acao: 'excluir' },
+                  }}
+                  style={[styles.link, { color: '#FFADA9' }]}
+                >
+                  Excluir
+                </Link>
+              </View>
+            )}
+          </View>
         );
       })}
     </>
@@ -128,7 +151,10 @@ function Examples({ limit }: { limit?: number }) {
   return (
     <>
       {transactions.slice(0, limit).map((transaction) => (
-        <View key={transaction.name} style={styles.transactionCard}>
+        <View
+          key={transaction.name}
+          style={[styles.transactionCard, styles.exampleCard]}
+        >
           <View style={styles.transactionIcon}>
             <Text>{transaction.icon}</Text>
           </View>
@@ -164,15 +190,25 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 8,
   },
-  transactionCard: {
+  actions: {
     flexDirection: 'row',
-    alignItems: 'center',
+    justifyContent: 'space-around',
+    borderTopWidth: 1,
+    borderTopColor: '#435A76',
+    marginTop: 12,
+    marginBottom: -10,
+  },
+  transactionCard: {
     backgroundColor: '#1B2C45',
     padding: 14,
     borderRadius: 14,
     marginBottom: 10,
     borderWidth: 1,
     borderColor: '#2C405C',
+  },
+  exampleCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
   },
   transactionIcon: {
     width: 42,
