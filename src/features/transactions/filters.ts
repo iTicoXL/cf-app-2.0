@@ -17,6 +17,7 @@ export const types = {
   income: 'Receitas',
   expense: 'Despesas',
   goals: 'Objetivos',
+  debts: 'Dívidas e recebimentos',
 };
 export type Period = keyof typeof periods;
 export type Sort = keyof typeof sorts;
@@ -104,6 +105,8 @@ export function filterEntries(
 ) {
   const query = normalize(f.search.trim());
   let income = 0,
+    debtIn = 0,
+    debtOut = 0,
     deposits = 0,
     withdrawals = 0,
     thirdParty = 0,
@@ -112,10 +115,12 @@ export function filterEntries(
     const amount = row.amount_cents;
     if (interval.from && row.occurred_on < interval.from) return false;
     if (interval.to && row.occurred_on > interval.to) return false;
+    const debt = row.id.startsWith('debt-');
     const goal = row.id.startsWith('goal-');
     if (
       f.type !== 'all' &&
-      f.type !== (goal ? 'goals' : amount > 0 ? 'income' : 'expense')
+      f.type !==
+        (debt ? 'debts' : goal ? 'goals' : amount > 0 ? 'income' : 'expense')
     )
       return false;
     if (f.category && (row.category_id ?? 'none') !== f.category) return false;
@@ -124,6 +129,11 @@ export function filterEntries(
     if (f.min !== null && Math.abs(amount) < f.min) return false;
     if (f.max !== null && Math.abs(amount) > f.max) return false;
     if (query && !normalize(row.description).includes(query)) return false;
+    if (debt) {
+      if (amount > 0) debtIn += amount;
+      else debtOut -= amount;
+      return true;
+    }
     if (goal) {
       if (amount > 0) withdrawals += amount;
       else deposits -= amount;
@@ -141,6 +151,8 @@ export function filterEntries(
     matches,
     income,
     expenses,
+    debtIn,
+    debtOut,
     deposits,
     withdrawals,
     thirdParty,

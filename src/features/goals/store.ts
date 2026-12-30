@@ -1,24 +1,7 @@
 import { supabase } from '../../services/supabase';
 import type { Goal, Contribution } from './progress';
 
-async function readAll<T>(table: string, columns: string, signal: AbortSignal) {
-  if (!supabase) throw Error();
-  const rows: T[] = [];
-  while (true) {
-    const { data, error, count } = await supabase
-      .from(table)
-      .select(columns, { count: 'exact' })
-      .order('id')
-      .range(rows.length, rows.length + 499)
-      .abortSignal(signal)
-      .returns<T[]>();
-    if (error || !data || count === null) throw Error();
-    rows.push(...data);
-    if (rows.length >= count) return rows;
-    if (!data.length) throw Error();
-  }
-}
-
+import { readAll } from '../../services/readAll';
 export async function loadGoals(signal: AbortSignal) {
   const [goals, items] = await Promise.all([
     readAll<Goal>(

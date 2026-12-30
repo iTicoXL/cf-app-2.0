@@ -68,7 +68,7 @@ export function calculateBudget(budget: Budget, entries: Entry[]) {
   let income = 0,
     unassigned = 0;
   for (const entry of entries) {
-    if (entry.id.startsWith('goal-')) continue;
+    if (entry.id.startsWith('goal-') || entry.id.startsWith('debt-')) continue;
     if (entry.amount_cents > 0) {
       if (selected.delete(entry.id)) income += entry.amount_cents;
       continue;

@@ -75,6 +75,7 @@ export function MovementCards({ items }: { items: Movement[] }) {
   return (
     <>
       {items.map((item) => {
+        const debt = item.id.startsWith('debt-');
         const goal = item.id.startsWith('goal-');
         const income = item.amount_cents > 0;
         const open = expanded === item.id;
@@ -104,9 +105,11 @@ export function MovementCards({ items }: { items: Movement[] }) {
                 </View>
                 <Text style={styles.info}>
                   {displayDate(item.occurred_on)} ·{' '}
-                  {goal
-                    ? 'Objetivo'
-                    : (item.categories?.name ?? 'Sem categoria')}{' '}
+                  {debt
+                    ? 'Dívidas e recebimentos'
+                    : goal
+                      ? 'Objetivo'
+                      : (item.categories?.name ?? 'Sem categoria')}{' '}
                   ·{' '}
                   {item.card_name
                     ? 'Crédito · ' +
@@ -128,13 +131,17 @@ export function MovementCards({ items }: { items: Movement[] }) {
                 {open && (
                   <>
                     <Text style={styles.info}>
-                      {goal
+                      {debt
                         ? income
-                          ? 'Resgate'
-                          : 'Aporte'
-                        : income
-                          ? 'Receita'
-                          : 'Despesa'}{' '}
+                          ? 'Entrada'
+                          : 'Saída'
+                        : goal
+                          ? income
+                            ? 'Resgate'
+                            : 'Aporte'
+                          : income
+                            ? 'Receita'
+                            : 'Despesa'}{' '}
                       · {methods[item.payment_method]}
                     </Text>
                     {!!item.responsible && (
@@ -165,7 +172,12 @@ export function MovementCards({ items }: { items: Movement[] }) {
                 Ver objetivos
               </Link>
             )}
-            {open && supabase && !goal && (
+            {open && debt && (
+              <Link href="/dividas" style={styles.link}>
+                Ver dívidas e recebimentos
+              </Link>
+            )}
+            {open && supabase && !goal && !debt && (
               <View style={styles.actions}>
                 <Link
                   href={{

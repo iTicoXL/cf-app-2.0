@@ -392,11 +392,15 @@ export function MovementExplorer() {
                 ? displayDate(interval.from) + ' a ' + displayDate(interval.to)
                 : 'Todo o período'}
             </Text>
-            {filters.type === 'goals' ? (
+            {filters.type === 'goals' || filters.type === 'debts' ? (
               <>
                 <Text style={s.heading}>Efeito na conta bancária</Text>
                 <Text style={s.balance}>
-                  {formatCents(result.withdrawals - result.deposits)}
+                  {formatCents(
+                    filters.type === 'debts'
+                      ? result.debtIn - result.debtOut
+                      : result.withdrawals - result.deposits,
+                  )}
                 </Text>
               </>
             ) : (
@@ -419,6 +423,18 @@ export function MovementExplorer() {
                     </Text>
                   </View>
                 </View>
+              </>
+            )}
+            {(result.debtIn > 0 || result.debtOut > 0) && (
+              <>
+                <Text style={s.text}>
+                  Dívidas e recebimentos · Entradas {formatCents(result.debtIn)}{' '}
+                  · Saídas {formatCents(result.debtOut)}
+                </Text>
+                <Text style={s.text}>
+                  Esses valores alteram o saldo bancário e ficam fora das
+                  receitas e despesas.
+                </Text>
               </>
             )}
             {(result.deposits > 0 || result.withdrawals > 0) && (

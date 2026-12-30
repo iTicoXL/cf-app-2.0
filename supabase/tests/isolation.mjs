@@ -1133,5 +1133,87 @@ assert.deepEqual(
     .rows,
   [],
 );
+await db.exec('reset role');
+await db.exec(
+  await readFile(
+    new URL('../migrations/20261230200000_personal_debts.sql', import.meta.url),
+    'utf8',
+  ),
+);
+await db.exec('set role anon');
+await assert.rejects(db.query('select * from debt_cashflows'), {
+  code: '42501',
+});
+await db.exec('set role authenticated');
+await db.exec("set request.jwt.claim.sub='" + b + "'");
+const priorBank = await bank();
+assert.equal(priorBank, bankAtPlan + 92500);
+const newDebt = async (receivable, prior = 0, account = null) =>
+  (
+    await db.query(
+      "insert into personal_debts(person,receivable,total_cents,prior_cents,opening_account,opened_on) values ('Ana',$1,50000,$2,$3,case when $3::uuid is null then null else current_date end) returning id",
+      [receivable, prior, account],
+    )
+  ).rows[0].id;
+const settle = async (id, amount, account = accountB) =>
+  (
+    await db.query(
+      'insert into debt_payments(debt_id,amount_cents,account_id,paid_on) values ($1,$2,$3,current_date) returning id',
+      [id, amount, account],
+    )
+  ).rows[0].id;
+const oldDebt = await newDebt(false, 20000);
+assert.equal(await bank(), priorBank);
+await assert.rejects(settle(oldDebt, 5000, accountA), { code: '23503' });
+const firstPayment = await settle(oldDebt, 10000);
+assert.equal(await bank(), priorBank - 10000);
+await assert.rejects(settle(oldDebt, 20001), { message: 'overpaid' });
+await assert.rejects(db.query('update personal_debts set total_cents=25000'), {
+  message: 'overpaid',
+});
+await assert.rejects(
+  db.query('delete from personal_debts where id=$1', [oldDebt]),
+  { code: '23503' },
+);
+await db.query('delete from debt_payments where id=$1', [firstPayment]);
+assert.equal(await bank(), priorBank);
+await settle(oldDebt, 30000);
+const lent = await newDebt(true, 0, accountB);
+assert.equal(await bank(), priorBank - 80000);
+await assert.rejects(
+  db.query('update personal_debts set total_cents=90000 where id=$1', [lent]),
+  { message: 'opening_locked' },
+);
+await assert.rejects(
+  db.query(
+    'insert into debt_payments(debt_id,amount_cents,account_id,paid_on) values ($1,1000,$2,current_date-1)',
+    [lent, accountB],
+  ),
+  { message: 'before_opening' },
+);
+await settle(lent, 15000);
+assert.equal(await bank(), priorBank - 65000);
+await settle(lent, 35000);
+const borrowed = await newDebt(false, 0, accountB);
+assert.equal(await bank(), priorBank + 20000);
+await settle(borrowed, 50000);
+assert.equal(await bank(), priorBank - 30000);
+assert.deepEqual(
+  (
+    await db.query(
+      "select amount_cents from movement_history where id like 'debt-%' order by amount_cents",
+    )
+  ).rows.map((r) => Number(r.amount_cents)),
+  [-50000, -50000, -30000, 15000, 35000, 50000],
+);
+await db.exec("set request.jwt.claim.sub='" + a + "'");
+await assert.rejects(settle(lent, 50, accountA), { code: '23503' });
+assert.deepEqual((await db.query('select * from personal_debts')).rows, []);
+assert.deepEqual(
+  (await db.query("select * from movement_history where id like 'debt-%'"))
+    .rows,
+  [],
+);
+assert.equal((await db.query('delete from debt_payments')).affectedRows, 0);
 await db.close();
 console.log('OK: categorias, permissões e isolamento entre usuários');
