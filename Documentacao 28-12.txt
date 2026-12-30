@@ -1,8 +1,8 @@
 # CF APP 2.0 — Documento Geral do Projeto
 
-**Versão do documento:** 1.8
+**Versão do documento:** 1.10
 **Data de atualização:** 30/12/2026
-**Status:** Fase 3 em andamento. Movimentos com filtros, ordenação, resumo financeiro, edição e exclusão.
+**Status:** Fase 4 em andamento. Cadastro, edição, arquivamento, reativação e exclusão de cartões.
 
 ---
 
@@ -514,7 +514,20 @@ Filtros combinados, ordenação e resumo financeiro dinâmico implementados conf
 
 ## Fase 4 — Cartões de crédito
 
-- Cadastro de cartões.
+### Cadastro de cartões
+
+Após as migrações anteriores, execute supabase/migrations/20261230000100_credit_cards.sql no SQL Editor do Supabase. Na aba Cartões, toque em Novo cartão. Informe um apelido único por usuário, banco emissor, limite total positivo em reais e dias de fechamento e vencimento entre 1 e 31. Não informe dados de pagamento como número, senha ou código de segurança.
+
+O cadastro guarda o limite em centavos. A lista mostra o limite total contratado. Cadastrar um cartão não gera despesa nem altera o saldo bancário.
+
+### Gerenciamento de cartões
+
+Execute supabase/migrations/20261230000200_manage_credit_cards.sql após a migração de cadastro. Cartões existentes começam ativos. Editar permite alterar os cinco campos. Arquivar preserva os dados e o nome reservado. Em Arquivados, use Reativar para devolver o cartão à lista de ativos. A exclusão é definitiva e pede confirmação.
+
+Ao criar compras e faturas, vincule (user_id, card_id) a credit_cards(user_id, id) com ON DELETE RESTRICT para impedir exclusão com histórico. O app trata a recusa do banco e orienta o arquivamento. As faturas fechadas deverão guardar suas próprias datas, sem recalculá-las quando o cartão mudar.
+
+### Próximas entregas
+
 - Registro de compras.
 - Parcelamento.
 - Distribuição nas faturas.

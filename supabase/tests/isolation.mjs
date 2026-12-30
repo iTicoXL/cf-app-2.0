@@ -259,5 +259,89 @@ assert.equal(
     .rows.length,
   1,
 );
+await db.exec('reset role');
+await db.exec(
+  await readFile(
+    new URL('../migrations/20261230000100_credit_cards.sql', import.meta.url),
+    'utf8',
+  ),
+);
+await db.exec('set role anon');
+await assert.rejects(db.query('select * from credit_cards'), { code: '42501' });
+const addCard = (name, limit = 10000, closing = 31, due = 5) =>
+  db.query(
+    "insert into credit_cards(name,bank_name,limit_cents,closing_day,due_day) values ($1,'Banco',$2,$3,$4) returning user_id",
+    [name, limit, closing, due],
+  );
+await db.exec(
+  `reset role; set role authenticated; set request.jwt.claim.sub = '${a}'`,
+);
+assert.equal((await addCard('Principal')).rows[0].user_id, a);
+await assert.rejects(addCard(' principal '), { code: '23505' });
+await assert.rejects(addCard('Outro', 0), { code: '23514' });
+await assert.rejects(addCard('Outro', 1, 32), { code: '23514' });
+await assert.rejects(addCard('Outro', 1, 30, 0), { code: '23514' });
+await db.exec(`set request.jwt.claim.sub = '${b}'`);
+assert.deepEqual((await db.query('select * from credit_cards')).rows, []);
+await assert.rejects(
+  db.query(
+    "insert into credit_cards(user_id,name,bank_name,limit_cents,closing_day,due_day) values ($1,'Outro','Banco',1,1,31)",
+    [a],
+  ),
+  { code: '42501' },
+);
+assert.equal((await addCard('Principal')).rows[0].user_id, b);
+await db.exec('reset role');
+await db.exec(
+  await readFile(
+    new URL(
+      '../migrations/20261230000200_manage_credit_cards.sql',
+      import.meta.url,
+    ),
+    'utf8',
+  ),
+);
+await db.exec('set role authenticated');
+const owned = (await db.query('select id, archived from credit_cards')).rows[0];
+assert.equal(owned.archived, false);
+const changeCard = (archived) =>
+  db.query(
+    'update credit_cards set archived=$1 where id=$2 returning archived',
+    [archived, owned.id],
+  );
+const deleteCard = () =>
+  db.query('delete from credit_cards where id=$1 returning id', [owned.id]);
+await db.exec(`set request.jwt.claim.sub = '${a}'`);
+assert.deepEqual((await changeCard(true)).rows, []);
+assert.deepEqual((await deleteCard()).rows, []);
+await db.exec(`set request.jwt.claim.sub = '${b}'`);
+await assert.rejects(db.query('update credit_cards set user_id=$1', [a]), {
+  code: '42501',
+});
+await db.exec(
+  "update credit_cards set name='Reserva', bank_name='Banco B', limit_cents=12345, closing_day=20, due_day=28",
+);
+assert.equal(
+  (await db.query('select name from credit_cards')).rows[0].name,
+  'Reserva',
+);
+// Simula as futuras relações de compras e faturas.
+for (const table of ['test_purchases', 'test_invoices']) {
+  await db.exec(`reset role;
+ create table ${table}(user_id uuid,card_id uuid,foreign key(user_id,card_id) references credit_cards(user_id,id) on delete restrict);
+ insert into ${table} values ('${b}','${owned.id}');
+ set role authenticated;`);
+  await assert.rejects(deleteCard(), { code: '23001' });
+  assert.deepEqual((await changeCard(true)).rows, [{ archived: true }]);
+  await assert.rejects(deleteCard(), { code: '23001' });
+  assert.deepEqual((await changeCard(false)).rows, [{ archived: false }]);
+  await db.exec('reset role');
+  assert.equal(
+    (await db.query('select card_id from ' + table)).rows[0].card_id,
+    owned.id,
+  );
+  await db.exec('drop table ' + table + '; set role authenticated');
+}
+assert.deepEqual((await deleteCard()).rows, [{ id: owned.id }]);
 await db.close();
 console.log('OK: categorias, permissões e isolamento entre usuários');
