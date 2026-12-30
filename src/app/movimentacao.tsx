@@ -56,7 +56,7 @@ function PurchaseAction({ id, editing }: { id: string; editing: boolean }) {
     supabase
       ?.from('card_purchases')
       .select(
-        'id,description,total_cents,installments,purchased_on,responsible,notes,revision,closing_day,due_day,category_id,categories(name),credit_cards(id,name,bank_name,limit_cents,archived,closing_day,due_day)',
+        'id,description,total_cents,installments,purchased_on,responsible,reimbursement_cents,notes,revision,closing_day,due_day,category_id,categories(name),credit_cards(id,name,bank_name,limit_cents,archived,closing_day,due_day)',
       )
       .eq('id', id)
       .abortSignal(ctrl.signal)
@@ -85,6 +85,10 @@ function PurchaseAction({ id, editing }: { id: string; editing: boolean }) {
         .eq('revision', purchase.revision)
         .select('id')
         .single();
+      if (error?.code === '23001' || error?.code === '23503')
+        return setError(
+          'Há recebimentos vinculados à compra. Confira o histórico de reembolsos antes de excluir.',
+        );
       if (error?.message === 'invoice_has_payment')
         return setError(
           'Esta compra tem parcela em uma fatura com pagamento e não pode ser excluída.',

@@ -404,16 +404,22 @@ export function MovementExplorer() {
                 </Text>
               </View>
               <View style={s.half}>
-                <Text style={s.text}>Despesas</Text>
+                <Text style={s.text}>Despesas pessoais</Text>
                 <Text style={[s.amount, s.error]}>
                   {formatCents(result.expenses)}
                 </Text>
               </View>
             </View>
+            {!!result.thirdParty && (
+              <Text style={s.text}>
+                Parte de terceiros · {formatCents(result.thirdParty)} fora das
+                despesas pessoais
+              </Text>
+            )}
             {result.matches.some((row) => row.account_id === null) && (
               <Text style={s.text}>
-                Inclui o valor total das compras no crédito na data da compra. O
-                saldo bancário só muda com o pagamento.
+                O resultado considera sua parte na data da compra. A fatura
+                inclui o valor integral.
               </Text>
             )}
           </View>

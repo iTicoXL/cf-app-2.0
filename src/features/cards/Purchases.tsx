@@ -12,6 +12,7 @@ import { useOptions } from '../transactions/useOptions';
 import type { Card } from './card';
 import { schedule } from './installments';
 import { preparePurchase } from './purchase';
+import { ReimbursementFields } from './ReimbursementFields';
 import { BillPicker } from '../bills/BillPicker';
 import { billValue, billError, type Bill } from '../bills/links';
 
@@ -21,6 +22,7 @@ type Purchase = Pick<Card, 'id' | 'closing_day' | 'due_day'> & {
   installments: number;
   purchased_on: string;
   responsible: string | null;
+  reimbursement_cents: number;
   categories: { name: string };
 };
 const missing = 'Aplique a migração de compras no Supabase e tente novamente.';
@@ -108,7 +110,7 @@ function History({ card }: { card: Card }) {
     supabase
       ?.from('card_purchases')
       .select(
-        'id,description,total_cents,installments,purchased_on,responsible,closing_day,due_day,categories(name)',
+        'id,description,total_cents,installments,purchased_on,responsible,reimbursement_cents,closing_day,due_day,categories(name)',
       )
       .eq('card_id', card.id)
       .order('purchased_on', { ascending: false })
@@ -151,6 +153,14 @@ function History({ card }: { card: Card }) {
             {displayDate(p.purchased_on)} · {p.categories.name}
           </Text>
           <Text style={s.info}>Responsável: {p.responsible ?? 'Eu'}</Text>
+          {!!p.reimbursement_cents && (
+            <Link
+              style={s.link}
+              href={{ pathname: '/reembolsos', params: { id: p.id } }}
+            >
+              Ver reembolso · {formatCents(p.reimbursement_cents)}
+            </Link>
+          )}
           <View style={s.wrap}>
             {(['editar', 'excluir'] as const).map((acao) => (
               <Link
@@ -224,6 +234,13 @@ export function Form({
   );
   const [parts, setParts] = useState(String(purchase?.installments ?? 1));
   const [person, setPerson] = useState(purchase?.responsible ?? '');
+  const [share, setShare] = useState<string | null>(() =>
+    purchase?.reimbursement_cents
+      ? String(purchase.reimbursement_cents)
+          .padStart(3, '0')
+          .replace(/(..)$/, ',$1')
+      : null,
+  );
   const [notes, setNotes] = useState(purchase?.notes ?? '');
   const [bill, setBill] = useState<Bill | null>(null);
   const [busy, setBusy] = useState(false);
@@ -243,6 +260,7 @@ export function Form({
       count,
       category: options.find((c) => c.id === category)?.id ?? '',
       person,
+      reimbursement: share === null ? undefined : parseCents(share),
       notes,
       originalCardId: purchase?.credit_cards.id,
     });
@@ -268,6 +286,10 @@ export function Form({
           'A compra foi alterada ou excluída. Volte ao histórico e confira.',
         );
       if (error?.code === 'PGRST205') return setError(missing);
+      if (error?.message === 'purchase_has_receipts')
+        return setError(
+          'Há reembolsos registrados. Mantenha o responsável e a data e confira o valor já recebido.',
+        );
       if (error?.message === 'invoice_has_payment')
         return setError(
           'Esta compra tem parcela em fatura com pagamento. Mantenha o cartão, o valor, a data e o número de parcelas.',
@@ -448,7 +470,11 @@ export function Form({
           Gerenciar categorias
         </Link>
       )}
-      <Text style={s.label}>Responsável (opcional)</Text>
+      <Text style={s.label}>
+        {share === null
+          ? 'Responsável (opcional)'
+          : 'Responsável pelo reembolso'}
+      </Text>
       <TextInput
         {...field}
         accessibilityLabel="Responsável"
@@ -456,6 +482,12 @@ export function Form({
         maxLength={100}
         value={person}
         onChangeText={setPerson}
+      />
+      <ReimbursementFields
+        value={share}
+        change={setShare}
+        total={cents}
+        disabled={busy}
       />
       <Text style={s.label}>Observações (opcional)</Text>
       <TextInput

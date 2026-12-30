@@ -21,6 +21,7 @@ export type Movement = {
   responsible: string | null;
   card_name?: string | null;
   installments?: number | null;
+  reimbursement_cents?: number;
   accounts: { name: string } | null;
   categories: { name: string } | null;
 };
@@ -29,7 +30,7 @@ export const detailColumns =
   'id,description,occurred_on,amount_cents,payment_method,notes,responsible,accounts(name),categories(name)';
 
 export const historyColumns =
-  'id,description,occurred_on,amount_cents,payment_method,notes,responsible,accounts,categories,card_name,installments';
+  'id,description,occurred_on,amount_cents,payment_method,notes,responsible,accounts,categories,card_name,installments,reimbursement_cents';
 
 function History({ limit = 3 }: { limit?: number }) {
   const [items, setItems] = useState<Movement[]>([]);
@@ -112,6 +113,14 @@ export function MovementCards({ items }: { items: Movement[] }) {
                         : item.installments + 'x')
                     : item.accounts?.name}
                 </Text>
+                {!!item.reimbursement_cents && (
+                  <Text style={styles.info}>
+                    Sua parte ·{' '}
+                    {formatCents(-item.amount_cents - item.reimbursement_cents)}{' '}
+                    · {item.responsible} ·{' '}
+                    {formatCents(item.reimbursement_cents)}
+                  </Text>
+                )}
                 {open && (
                   <>
                     <Text style={styles.info}>
@@ -130,6 +139,17 @@ export function MovementCards({ items }: { items: Movement[] }) {
                 )}
               </View>
             </Pressable>
+            {open && !!item.reimbursement_cents && (
+              <Link
+                style={styles.link}
+                href={{
+                  pathname: '/reembolsos',
+                  params: { id: item.id.slice(5) },
+                }}
+              >
+                Ver reembolso
+              </Link>
+            )}
             {open && supabase && (
               <View style={styles.actions}>
                 <Link

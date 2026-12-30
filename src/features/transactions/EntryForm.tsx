@@ -14,6 +14,7 @@ import type { Movement } from './TransactionList';
 import { useCardLimits } from '../cards/useCardLimits';
 import { LimitPreview } from '../cards/LimitSummary';
 import { preparePurchase } from '../cards/purchase';
+import { ReimbursementFields } from '../cards/ReimbursementFields';
 import { schedule } from '../cards/installments';
 import { Schedule } from '../cards/Purchases';
 
@@ -157,6 +158,7 @@ export function EntryForm({
     item?.payment_method ?? bill?.payment_method ?? '',
   );
   const [responsible, setResponsible] = useState(item?.responsible ?? '');
+  const [share, setShare] = useState<string | null>(null);
   const [notes, setNotes] = useState(item?.notes ?? '');
   const credit = !edit && !income && payment === 'credito';
   const {
@@ -202,6 +204,7 @@ export function EntryForm({
         count,
         category,
         person: responsible,
+        reimbursement: share === null ? undefined : parseCents(share),
         notes,
       });
       if (!record) return setError(issue);
@@ -310,6 +313,7 @@ export function EntryForm({
             setCategory('');
             setPayment('');
             setResponsible('');
+            setShare(null);
             setNotes('');
           }}
         >
@@ -524,7 +528,11 @@ export function EntryForm({
             Tipos de categoria pendentes de atualização no Supabase.
           </Text>
         )}
-        <Text style={s.label}>Responsável (opcional)</Text>
+        <Text style={s.label}>
+          {credit && share !== null
+            ? 'Responsável pelo reembolso'
+            : 'Responsável (opcional)'}
+        </Text>
         <TextInput
           {...field}
           accessibilityLabel="Responsável"
@@ -532,6 +540,14 @@ export function EntryForm({
           onChangeText={setResponsible}
           placeholder="Nome da pessoa"
         />
+        {credit && (
+          <ReimbursementFields
+            value={share}
+            change={setShare}
+            total={total}
+            disabled={busy}
+          />
+        )}
         <Text style={s.label}>Observações (opcional)</Text>
         <TextInput
           {...field}

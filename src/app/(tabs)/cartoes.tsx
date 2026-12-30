@@ -289,6 +289,9 @@ export default function Cartoes() {
           >
             <Text style={s.action}>+ Novo cartão</Text>
           </Pressable>
+          <Link href="/reembolsos" style={s.link}>
+            Compras de terceiros e reembolsos
+          </Link>
           {!!notice && (
             <Text accessibilityLiveRegion="polite" style={{ color: '#72DEBC' }}>
               {notice}

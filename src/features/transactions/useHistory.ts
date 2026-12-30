@@ -44,7 +44,7 @@ export function useHistory({ from, to }: Interval) {
         let query = supabase
           .from('movement_history')
           .select(
-            'id,description,occurred_on,amount_cents,category_id,account_id,payment_method',
+            'id,description,occurred_on,amount_cents,category_id,account_id,payment_method,reimbursement_cents',
             start === 0 ? { count: 'exact' } : {},
           );
         if (from) query = query.gte('occurred_on', from);

@@ -479,6 +479,9 @@ const draft = {
 assert.ok(preparePurchase({ ...draft, card: undefined }).error);
 assert.ok(preparePurchase({ ...draft, count: 121 }).error);
 const { record } = preparePurchase(draft);
+// Este cenário reproduz o esquema anterior à migração de reembolsos.
+assert.equal(record.reimbursement_cents, 0);
+delete record.reimbursement_cents;
 await db.query(
   `insert into card_purchases (${Object.keys(record).join(',')}) values (${Object.keys(
     record,
@@ -817,5 +820,129 @@ await assert.rejects(
   ),
   { code: '23503' },
 );
+await db.exec('reset role');
+await db.exec(
+  await readFile(
+    new URL(
+      '../migrations/20261230183557_card_reimbursements.sql',
+      import.meta.url,
+    ),
+    'utf8',
+  ),
+);
+await db.exec('set role anon');
+await assert.rejects(db.query('select * from reimbursement_balances'), {
+  code: '42501',
+});
+await db.exec(
+  `reset role;set role authenticated;set request.jwt.claim.sub='${b}'`,
+);
+assert.deepEqual(
+  (await db.query('select * from reimbursement_balances')).rows,
+  [],
+);
+assert.ok(preparePurchase({ ...draft, person: '', reimbursement: 100 }).error);
+assert.ok(preparePurchase({ ...draft, reimbursement: 12501 }).error);
+assert.ok(preparePurchase({ ...draft, reimbursement: null }).error);
+const shared = preparePurchase({
+  ...draft,
+  date: '2025-03-05',
+  reimbursement: 8000,
+}).record;
+const sharedId = (
+  await db.query(
+    `insert into card_purchases (${Object.keys(shared).join(',')}) values (${Object.keys(
+      shared,
+    )
+      .map((_, i) => '$' + (i + 1))
+      .join(',')}) returning id`,
+    Object.values(shared),
+  )
+).rows[0].id;
+const pendingShare = async () =>
+  Number(
+    (
+      await db.query(
+        'select pending_cents from reimbursement_balances where id=$1',
+        [sharedId],
+      )
+    ).rows[0].pending_cents,
+  );
+const receive = (
+  amount,
+  expected = 0,
+  account = accountB,
+  date = '2025-03-10',
+) =>
+  db.query(
+    'insert into card_reimbursements(purchase_id,account_id,received_on,amount_cents,expected_received,purchase_revision) values($1,$2,$3,$4,$5,1) returning id',
+    [sharedId, account, date, amount, expected],
+  );
+const beforeReimbursement = await bank();
+const creditLimit = async () =>
+  Number(
+    (
+      await db.query('select available_cents from card_limits where id=$1', [
+        cardId,
+      ])
+    ).rows[0].available_cents,
+  );
+const originalLimit = await creditLimit();
+assert.equal(await pendingShare(), 8000);
+await assert.rejects(receive(100, 0, accountA), { code: '23503' });
+await assert.rejects(receive(100, 0, accountB, '2025-03-04'), {
+  code: '23514',
+});
+await assert.rejects(receive(100, 0, accountB, '2999-03-04'), {
+  code: '23514',
+});
+await assert.rejects(receive(0), { code: '23514' });
+const receiptId = (await receive(3000)).rows[0].id;
+assert.equal(await pendingShare(), 5000);
+assert.equal(await bank(), beforeReimbursement + 3000);
+await assert.rejects(receive(3000), { code: '23514' });
+await assert.rejects(receive(5001, 3000), { code: '23514' });
+await assert.rejects(
+  db.query('update card_purchases set reimbursement_cents=100 where id=$1', [
+    sharedId,
+  ]),
+  { code: '23514' },
+);
+await assert.rejects(
+  db.query('delete from card_purchases where id=$1', [sharedId]),
+  { code: '23001' },
+);
+await receive(5000, 3000);
+assert.equal(await pendingShare(), 0);
+assert.equal(await bank(), beforeReimbursement + 8000);
+assert.equal(await creditLimit(), originalLimit);
+const personal = (
+  await db.query(
+    'select amount_cents::int,reimbursement_cents::int from movement_history where id=$1',
+    ['card-' + sharedId],
+  )
+).rows;
+assert.equal(
+  filterEntries(personal, initialFilters, { from: '', to: '' }).expenses,
+  4500,
+);
+await db.exec(`set request.jwt.claim.sub='${a}'`);
+assert.deepEqual(
+  (await db.query('select * from reimbursement_balances')).rows,
+  [],
+);
+assert.deepEqual(
+  (await db.query('select * from card_reimbursements')).rows,
+  [],
+);
+await assert.rejects(receive(10, 0, accountA), { code: '23514' });
+assert.equal(
+  (await db.query('delete from card_reimbursements')).affectedRows,
+  0,
+);
+await db.exec(`set request.jwt.claim.sub='${b}'`);
+await db.query('delete from card_reimbursements where id=$1', [receiptId]);
+assert.equal(await pendingShare(), 3000);
+assert.equal(await bank(), beforeReimbursement + 5000);
 await db.close();
 console.log('OK: categorias, permissões e isolamento entre usuários');

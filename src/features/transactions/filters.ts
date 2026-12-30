@@ -39,6 +39,7 @@ export type EntryIndex = {
   id: string;
   occurred_on: string;
   amount_cents: number;
+  reimbursement_cents?: number;
   description: string;
   account_id: string | null;
   category_id: string | null;
@@ -98,6 +99,7 @@ export function filterEntries(
 ) {
   const query = normalize(f.search.trim());
   let income = 0,
+    thirdParty = 0,
     expenses = 0;
   const matches = rows.filter((row) => {
     const amount = row.amount_cents;
@@ -112,10 +114,14 @@ export function filterEntries(
     if (f.max !== null && Math.abs(amount) > f.max) return false;
     if (query && !normalize(row.description).includes(query)) return false;
     if (amount > 0) income += amount;
-    else expenses -= amount;
+    else {
+      const share = row.reimbursement_cents ?? 0;
+      thirdParty += share;
+      expenses += -amount - share;
+    }
     return true;
   });
-  return { matches, income, expenses, balance: income - expenses };
+  return { matches, income, expenses, thirdParty, balance: income - expenses };
 }
 
 export function orderEntries(rows: EntryIndex[], sort: Sort) {

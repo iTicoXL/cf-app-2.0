@@ -15,6 +15,7 @@ type Account = {
   opening_balance_cents: number;
   balance_cents?: number;
   invoice_paid_cents?: number;
+  reimbursed_cents?: number;
 };
 
 export default function Accounts() {
@@ -301,6 +302,11 @@ export default function Accounts() {
               <Text style={s.detail}>
                 Saldo inicial · {formatCents(item.opening_balance_cents)}
               </Text>
+              {!!item.reimbursed_cents && (
+                <Text style={s.detail}>
+                  Reembolsos recebidos · {formatCents(item.reimbursed_cents)}
+                </Text>
+              )}
               {!!item.invoice_paid_cents && (
                 <Text style={s.detail}>
                   Faturas pagas · {formatCents(item.invoice_paid_cents)}

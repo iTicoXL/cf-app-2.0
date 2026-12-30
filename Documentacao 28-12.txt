@@ -1,8 +1,8 @@
 # CF APP 2.0 — Documento Geral do Projeto
 
-**Versão do documento:** 1.16
+**Versão do documento:** 1.17
 **Data de atualização:** 30/12/2026
-**Status:** Fase 4 em andamento. Gerenciamento de faturas e registro de pagamentos parciais ou integrais.
+**Status:** Fase 4. Controle de compras de terceiros e reembolsos implementado. Migração aplicada e histórico de recebimentos parciais e quitação verificado no navegador.
 
 ---
 
@@ -179,7 +179,7 @@ Use Todas, Receitas ou Despesas para selecionar o tipo. Os períodos rápidos s�
 
 A busca por descrição ignora acentos e diferenças entre maiúsculas e minúsculas. Em Mais filtros, combine categoria (inclusive Sem categoria), conta bancária, forma de pagamento e valores mínimo e máximo. Os valores são positivos, inclusive para despesas. A ordem inicial é Mais recentes. Também é possível escolher Mais antigas, Maior valor ou Menor valor. A ordenação por valor considera a quantia sem sinal.
 
-O resumo soma receitas e despesas de todos os resultados filtrados, em centavos, antes de dividir a lista em páginas de 25. O resultado do período é a soma das receitas menos as despesas, incluindo as compras no crédito pelo valor total na data da compra. Não inclui saldos iniciais nem compromissos sem lançamento. Limpar restaura todos os tipos, todo o período e a ordem inicial.
+O resumo soma receitas e despesas de todos os resultados filtrados, em centavos, antes de dividir a lista em páginas de 25. O resultado do período considera receitas menos despesas pessoais. Compras no crédito aparecem pelo valor integral na data da compra e os filtros de valor usam esse total. A parcela combinada com terceiros aparece separadamente e fica fora da despesa pessoal, mesmo enquanto o reembolso estiver pendente. Limpar restaura todos os tipos, todo o período e a ordem inicial.
 
 Também será possível exportar os resultados filtrados mantendo o formato de relatório utilizado no sistema antigo.
 
@@ -574,10 +574,15 @@ O banco confere o valor pendente e rejeita valores excedentes e confirmações c
 
 Início e Contas bancárias usam account_balances. O saldo atual soma o saldo inicial e as movimentações bancárias até hoje e desconta pagamentos de fatura. A compra já aparece em Movimentos, então o pagamento não gera uma segunda despesa.
 
-### Próximas entregas
+### Compras de terceiros e reembolsos
 
-- Controle de compras de terceiros.
-- Controle de reembolsos.
+Após a integração de contas, execute supabase/migrations/20261230183557_card_reimbursements.sql. As compras anteriores permanecem com valor a receber igual a zero. Para incluir uma compra antiga, edite-a e marque Compra com reembolso de terceiro.
+
+Em Cartões → Nova compra ou Nova despesa → Crédito, informe um responsável e o valor combinado para a compra inteira, mesmo se for parcelada. A compra pode ser integralmente de terceiro ou dividida entre você e uma pessoa. Uma compra de R$ 125 com R$ 80 a receber consome R$ 125 do limite e gera R$ 45 de despesa pessoal.
+
+Em Cartões → Compras de terceiros e reembolsos, consulte pendências e quitações, pesquise por responsável e abra uma compra. Registre recebimentos parciais ou integrais com conta de destino e data entre a compra e hoje. Cada registro aumenta o saldo bancário sem gerar receita ou alterar fatura e limite. Não cadastre uma segunda entrada em Movimentos. A opção Desfazer recebimento exige confirmação e reverte o crédito e a baixa da pendência.
+
+Com recebimentos registrados, a compra não pode ser excluída, mudar de responsável ou data, nem ter o valor combinado reduzido abaixo do já recebido. Alterações na compra continuam sujeitas às regras de faturas pagas.
 
 ## Fase 5 — Planejamento financeiro
 

@@ -75,6 +75,7 @@ export function HistoryPage({
     data.some(
       (row, i) =>
         row.amount_cents !== entries[i].amount_cents ||
+        row.reimbursement_cents !== entries[i].reimbursement_cents ||
         row.occurred_on !== entries[i].occurred_on,
     )
   )
